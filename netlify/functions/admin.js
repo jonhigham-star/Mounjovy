@@ -24,15 +24,17 @@ exports.handler = async event => {
 
     const b = JSON.parse(event.body || "{}");
     if (b.action === "overview") {
-      const [members, posts, settings, mail] = await Promise.all([
+      const [members, posts, settings, mail, videos] = await Promise.all([
         db("profiles?select=id,username,drug,dose,subscribed,approved,is_owner,created_at&order=created_at.desc&limit=500"),
         db("posts?status=in.(hold,flag)&select=id,username,drug,body,status,reason,created_at&order=created_at.desc&limit=200"),
         db("settings?id=eq.1&select=require_approval"),
-        emails()
+        emails(),
+        db("videos?select=drug,dose,youtube")
       ]);
       return json(200, {
         members: members.map(m => ({ ...m, email: mail[m.id] || "" })),
         posts,
+        videos,
         require_approval: !!settings[0]?.require_approval
       });
     }
@@ -48,6 +50,15 @@ exports.handler = async event => {
     if (b.action === "post") {
       if (!["ok", "removed"].includes(b.status)) return json(400, { error: "Unknown status." });
       await patch(`posts?id=eq.${encodeURIComponent(b.id)}`, { status: b.status });
+      return json(200, { ok: true });
+    }
+    if (b.action === "video") {
+      const where = `videos?drug=eq.${encodeURIComponent(b.drug)}&dose=eq.${encodeURIComponent(b.dose)}`;
+      if (!b.drug || !b.dose) return json(400, { error: "Choose a medicine and dose." });
+      if (!b.youtube) { await db(where, { method: "DELETE" }); return json(200, { ok: true }); }
+      if (!/^[A-Za-z0-9_-]{11}$/.test(b.youtube)) return json(400, { error: "That doesn't look like a YouTube link." });
+      await db("videos", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+        body: JSON.stringify({ drug: b.drug, dose: b.dose, youtube: b.youtube }) });
       return json(200, { ok: true });
     }
     if (b.action === "setting") {

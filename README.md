@@ -34,7 +34,7 @@ With `SUPABASE_URL` empty in `www/js/config.js`, the app runs in demo mode: ever
 | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` | Stripe dashboard |
 | `OWNER_EMAIL`, `RESEND_API_KEY` (optional) | Emails you when a post is held or flagged |
 
-6. **Owner account** – sign up in the app, then run the last line of `schema.sql` with your username. You can then sign in at `https://YOUR-SITE/admin.html` to approve or suspend members, give free access, review held posts, and switch on approval for new sign-ups.
+6. **Owner account** – sign up in the app, then run the last line of `schema.sql` with your username. You can then sign in at `https://YOUR-SITE/admin.html` to approve or suspend members, give free access, add guide videos, review held posts, and switch on approval for new sign-ups.
 7. **Leaflets** – paste the official patient leaflet text into `netlify/lib/leaflets.js`, with permission. Until then the assistant declines medicine questions.
 
 ## App Store and Google Play

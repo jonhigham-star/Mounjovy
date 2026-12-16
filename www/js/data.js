@@ -37,3 +37,11 @@ export const VIDEOS = {
 };
 
 export const MORE_GUIDES = ["Storing and travelling with your pen", "Moving up a dose", "Getting rid of needles safely"];
+
+// Accepts a YouTube link or a bare video ID and returns the 11-character ID, or "".
+export const ytId = s => {
+  s = String(s || "").trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : "";
+};

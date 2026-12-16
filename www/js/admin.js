@@ -1,5 +1,6 @@
 import { CONFIG } from "./config.js";
 import { makeStore } from "./store.js";
+import { DRUGS, ytId } from "./data.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -30,6 +31,12 @@ const dash = () => {
   <div class="panel"><h2>Posts to review</h2>
     ${O.posts.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Held")}</strong> · ${esc(p.username)} · ${esc(p.drug)} forum · ${day(p.created_at)}<br>${esc(p.body)}
       <div class="row" style="margin-top:8px"><button data-post="${esc(p.id)}" data-status="ok">Approve</button><button data-post="${esc(p.id)}" data-status="removed">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting. Posts the AI check holds or flags appear here.</p>`}</div>
+  <div class="panel"><h2>Guide videos</h2>
+    <p class="small muted">Paste a YouTube link for each dose and press Save. Clear the box and save to take a video down. Only add videos you own or have permission to show.</p>
+    ${Object.keys(DRUGS).map(dr => `<h3 style="margin:8px 0 0">${dr}</h3>` + DRUGS[dr].doses.map((ds, i) => {
+      const id = `v-${dr}-${i}`, cur = (O.videos || []).find(v => v.drug === dr && v.dose === ds)?.youtube || "";
+      return `<div class="row"><label for="${id}" style="min-width:64px">${ds}</label><input id="${id}" style="flex:1;min-width:180px;width:auto" value="${cur ? "https://youtu.be/" + esc(cur) : ""}" placeholder="https://youtu.be/…"><button data-video="${id}" data-drug="${dr}" data-dose="${ds}">Save</button>${cur ? `<span class="pill">Live</span>` : ""}</div>`;
+    }).join("")).join("")}</div>
   <div class="panel"><h2>Members</h2><div class="scroll"><table>
     <thead><tr><th>Username</th><th>Email</th><th>Medicine</th><th>Joined</th><th>Status</th><th>Subscription</th><th>Actions</th></tr></thead>
     <tbody>${m.map(x => `<tr><td>${esc(x.username)}${x.is_owner ? ` <span class="pill">Owner</span>` : ""}</td><td>${esc(x.email)}</td><td>${esc(x.drug || "")} ${esc(x.dose || "")}</td><td>${day(x.created_at)}</td>
@@ -57,6 +64,11 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "signOut") return act(() => store.signOut());
   if (b.dataset.post) return act(() => store.admin({ action: "post", id: b.dataset.post, status: b.dataset.status }));
+  if (b.dataset.video) {
+    const raw = $(b.dataset.video).value.trim(), id = ytId(raw);
+    if (raw && !id) { notice = "That doesn't look like a YouTube link."; return render(); }
+    return act(() => store.admin({ action: "video", drug: b.dataset.drug, dose: b.dataset.dose, youtube: id }));
+  }
   if (b.dataset.member) {
     const p = { action: "member", id: b.dataset.member };
     if (b.dataset.approved) p.approved = b.dataset.approved === "true";

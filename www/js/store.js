@@ -47,6 +47,7 @@ async function live(cfg) {
     async ask(question, history) { return (await api("assistant", { question, history })).answer; },
     async subscribe() { const { url } = await api("checkout", { origin: location.origin }); location.href = url; },
     async unsubscribe() { const { url } = await api("checkout", { origin: location.origin, portal: true }); location.href = url; },
+    async videos() { return ok(await sb.from("videos").select("drug,dose,youtube")); },
     async admin(body) { return api("admin", body); }
   };
 }
@@ -81,13 +82,19 @@ function demo() {
       }
       if (b.action === "post") { const p = S.posts.find(p => String(p.id) === String(b.id)); if (p) p.status = b.status; }
       if (b.action === "setting") S.require_approval = b.require_approval;
+      if (b.action === "video") {
+        S.videos = (S.videos || []).filter(v => !(v.drug === b.drug && v.dose === b.dose));
+        if (b.youtube) S.videos.push({ drug: b.drug, dose: b.dose, youtube: b.youtube });
+      }
       save();
       return {
         members: [{ id: "me", username: S.user, email: "", drug: S.drug, dose: S.dose, subscribed: S.subscribed, approved: true, is_owner: true, created_at: new Date().toISOString() }, ...S.members],
         posts: S.posts.filter(p => p.status === "hold" || p.status === "flag").map(p => ({ ...p, created_at: p.created_at || null })),
+        videos: S.videos || [],
         require_approval: !!S.require_approval
       };
     },
+    async videos() { return S.videos || []; },
     async saveProfile(p) { Object.assign(S, p); save(); },
     async logs() { return S.logs; },
     async addLog(dose, site) { S.logs.unshift({ taken_at: new Date().toISOString(), dose, site }); save(); },

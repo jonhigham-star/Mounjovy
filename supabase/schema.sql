@@ -40,6 +40,17 @@ create table public.settings (
 insert into public.settings (id) values (1);
 alter table public.settings enable row level security;
 
+-- Guide videos per medicine and dose, managed from the admin page. Free for all signed-in members.
+create table public.videos (
+  drug text not null,
+  dose text not null,
+  youtube text not null check (youtube ~ '^[A-Za-z0-9_-]{11}$'),
+  primary key (drug, dose)
+);
+alter table public.videos enable row level security;
+create policy "members read videos" on public.videos for select to authenticated using (true);
+revoke insert, update, delete on public.videos from anon, authenticated;
+
 -- A profile is created automatically when someone signs up, using the username they chose.
 -- If "new members need approval" is on, they start unapproved.
 create function public.handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$

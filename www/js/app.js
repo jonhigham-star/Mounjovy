@@ -7,7 +7,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const fmt = d => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
-let D = { logs: [], posts: [], flagged: [] };
+let D = { logs: [], posts: [], flagged: [], videos: [] };
 
 const SUGGESTED = ["I feel sick after my injection. Is that normal?", "I missed my dose. What do I do?", "How should I store my pen?"];
 
@@ -57,7 +57,7 @@ const V = {
   },
 
   guides: () => {
-    const d = DRUGS[P.drug], vid = (VIDEOS[P.drug] || {})[P.dose];
+    const d = DRUGS[P.drug], vid = (D.videos.find(v => v.drug === P.drug && v.dose === P.dose) || {}).youtube || (VIDEOS[P.drug] || {})[P.dose];
     return `<h1>Using your ${esc(P.drug)} pen</h1>
     <p class="muted">${d.pen}. Showing guides for <strong>${esc(P.dose)}</strong>.</p>
     <div class="panel"><h2>Your injection, step by step</h2>
@@ -102,6 +102,7 @@ async function render() {
       if (P.approved === false) r = "pending";
       else if (!P.drug || !P.dose || r === "setup") r = "setup"; else if (!V[r] || r === "welcome" || r === "pending") r = "home";
       if (r === "home") D.logs = await store.logs();
+      if (r === "guides") D.videos = await store.videos().catch(() => []);
       if (r === "forum" && P.subscribed) D.posts = await store.posts(P.drug);
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
     }
