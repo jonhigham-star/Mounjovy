@@ -121,4 +121,4 @@ nav button[aria-current="page"] svg{transform:translateY(-2px) scale(1.12)}
 @keyframes flash{0%{stroke:var(--on-hero);stroke-width:13}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 ul.plain li{font-size:15px}
-ul.plain li>span:first-child,ul.plain li>span:nth-child(2){white-space:nowrap}
+ul.log li>span:first-child,ul.log li>span:nth-child(2){white-space:nowrap}

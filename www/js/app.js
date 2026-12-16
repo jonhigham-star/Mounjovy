@@ -57,7 +57,7 @@ const V = {
     const last = D.logs[0], next = last ? new Date(new Date(last.taken_at).getTime() + 7 * 864e5) : null, site = SITES[D.logs.length % SITES.length];
     return `<h1>Hello, ${esc(P.username)}</h1>${note()}
     ${hero(P.drug, P.dose, last ? new Date(last.taken_at).getTime() : 0, site, justLogged)}
-    <div class="panel"><h2>Your log</h2>${D.logs.length ? `<ul class="plain">${D.logs.slice(0, 8).map(l => { const k = String(l.id ?? l.taken_at); return k === confirmDel
+    <div class="panel"><h2>Your log</h2>${D.logs.length ? `<ul class="plain log">${D.logs.slice(0, 8).map(l => { const k = String(l.id ?? l.taken_at); return k === confirmDel
         ? `<li><span>Remove ${fmt(l.taken_at)}?</span><span class="row"><button class="small" data-del-yes="${esc(k)}">Yes, remove</button><button class="small" id="delNo">Keep</button></span></li>`
         : `<li><span>${fmt(l.taken_at)}</span><span>${esc(l.dose)}</span><span class="muted">${esc(l.site)}</span><button class="small" data-del="${esc(k)}" aria-label="Remove entry for ${fmt(l.taken_at)}">Remove</button></li>`; }).join("")}</ul>
       <p class="small muted">Logged one by mistake? Remove it and your next pen day goes back to what it was.</p>` : `<p class="muted">No injections logged yet. Your history will build up here.</p>`}</div>`;
