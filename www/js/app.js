@@ -9,6 +9,16 @@ const fmt = d => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day
 let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
 let D = { logs: [], posts: [], flagged: [], videos: [] };
 
+const hero = (drug, dose, last, site, pop) => {
+  const since = last ? Math.floor((Date.now() - last) / 864e5) : 0, left = last ? Math.max(0, 7 - since) : null;
+  const C = 213.6, off = C * (1 - (last ? Math.min(1, since / 7) : 0));
+  return `<section class="hero${pop ? " pop" : ""}"><div class="row between"><span class="pill glass">${esc(drug)} · ${esc(dose)}</span><button data-go="setup" class="glassbtn">Change</button></div>
+  <div class="hero-main"><div><p class="eyebrow">Next pen day</p><p class="hero-big">${last ? fmt(last + 7 * 864e5) : "Log your first dose"}</p><p class="hero-sub">${left === null ? "Tap below after your injection" : left === 0 ? "Due today" : left === 1 ? "Tomorrow" : "In " + left + " days"} · ${esc(site)}</p></div>
+  <svg class="ring" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="34" class="ring-bg"/><circle cx="42" cy="42" r="34" class="ring-fg" style="stroke-dasharray:${C};stroke-dashoffset:${off}"/><text x="42" y="42" class="ring-n">${left === null ? "–" : left}</text><text x="42" y="56" class="ring-l">days</text></svg></div>
+  <button class="herobtn" id="logBtn">Log today's injection</button></section>`;
+};
+let lastR = null, justLogged = false;
+
 const SUGGESTED = ["I feel sick after my injection. Is that normal?", "I missed my dose. What do I do?", "How should I store my pen?"];
 
 const note = () => notice ? `<div class="note err" role="alert">${esc(notice)}</div>` : "";
@@ -46,10 +56,7 @@ const V = {
   home: () => {
     const last = D.logs[0], next = last ? new Date(new Date(last.taken_at).getTime() + 7 * 864e5) : null, site = SITES[D.logs.length % SITES.length];
     return `<h1>Hello, ${esc(P.username)}</h1>${note()}
-    <div class="panel"><div class="row between"><span class="pill">${esc(P.drug)} · ${esc(P.dose)}</span><button data-go="setup" class="small">Change</button></div>
-      <p class="muted small">Next pen day</p><p class="big">${next ? fmt(next) : "Log your first dose"}</p>
-      <p class="small muted">Suggested site this week: <strong>${site}</strong></p>
-      <button class="primary block" id="logBtn">Log today's injection</button></div>
+    ${hero(P.drug, P.dose, last ? new Date(last.taken_at).getTime() : 0, site, justLogged)}
     <div class="panel"><h2>Your log</h2>${D.logs.length ? `<ul class="plain">${D.logs.slice(0, 8).map(l => { const k = String(l.id ?? l.taken_at); return k === confirmDel
         ? `<li><span>Remove ${fmt(l.taken_at)}?</span><span class="row"><button class="small" data-del-yes="${esc(k)}">Yes, remove</button><button class="small" id="delNo">Keep</button></span></li>`
         : `<li><span>${fmt(l.taken_at)}</span><span>${esc(l.dose)}</span><span class="muted">${esc(l.site)}</span><button class="small" data-del="${esc(k)}" aria-label="Remove entry for ${fmt(l.taken_at)}">Remove</button></li>`; }).join("")}</ul>
@@ -107,7 +114,9 @@ async function render() {
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
     }
   } catch (e) { notice = e.message; if (!P) r = "welcome"; }
+  $("view").classList.toggle("enter", r !== lastR); lastR = r;
   $("view").innerHTML = V[r]();
+  justLogged = false;
   $("tabs").hidden = r === "welcome" || r === "setup" || r === "pending";
   document.querySelectorAll("nav button").forEach(b => b.dataset.go === r ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   notice = "";
@@ -137,7 +146,7 @@ document.addEventListener("click", e => {
   if (b.id === "recheck") return render();
   if (b.id === "authToggle") { authMode = authMode === "signup" ? "signin" : "signup"; return render(); }
   if (b.id === "setupDone") return act(async () => { await store.saveProfile({ drug: pick.drug ?? P.drug, dose: pick.dose ?? P.dose }); pick = {}; location.hash = "home"; });
-  if (b.id === "logBtn") return act(() => store.addLog(P.dose, SITES[D.logs.length % SITES.length]));
+  if (b.id === "logBtn") return act(() => { justLogged = true; return store.addLog(P.dose, SITES[D.logs.length % SITES.length]); });
   if (b.id === "subBtn") return act(() => store.subscribe());
   if (b.id === "unsub") return act(() => store.unsubscribe());
   if (b.id === "signOut") return act(async () => { await store.signOut(); chat = []; location.hash = ""; });
