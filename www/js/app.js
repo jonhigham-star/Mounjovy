@@ -1,0 +1,147 @@
+import { CONFIG } from "./config.js";
+import { DRUGS, SITES, VIDEOS, MORE_GUIDES } from "./data.js";
+import { makeStore } from "./store.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = d => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [];
+let D = { logs: [], posts: [], flagged: [] };
+
+const SUGGESTED = ["I feel sick after my injection. Is that normal?", "I missed my dose. What do I do?", "How should I store my pen?"];
+
+const note = () => notice ? `<div class="note err" role="alert">${esc(notice)}</div>` : "";
+const paywall = what => `<div class="panel"><h2>${what} is for subscribers</h2>
+  <p class="muted">Guides, tracking and safety information stay free. The forum and the Mounjovy AI assistant are paid.</p>
+  ${CONFIG.PRICE_LABEL ? `<p class="big">${esc(CONFIG.PRICE_LABEL)}</p>` : ""}
+  <button class="primary block" id="subBtn">Subscribe</button></div>`;
+
+const V = {
+  welcome: () => `<h1>Your weekly pen, made simple.</h1>
+    <p class="muted">Track your injections, watch how to use your pen, and get answers when you need them.</p>
+    ${note()}
+    <form class="panel" id="authForm">
+      <label for="email">Email address</label><input id="email" type="email" required autocomplete="email" placeholder="you@example.com">
+      <label for="password">Password</label><input id="password" type="password" required minlength="8" autocomplete="${authMode === "signup" ? "new-password" : "current-password"}" placeholder="At least 8 characters">
+      ${authMode === "signup" ? `<label for="uname">Choose a username</label><input id="uname" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" placeholder="Letters, numbers and _ only">` : ""}
+      <button class="primary block">${authMode === "signup" ? "Create account" : "Sign in"}</button>
+      <button type="button" class="linkbtn" id="authToggle">${authMode === "signup" ? "I already have an account" : "Create a new account"}</button>
+    </form>
+    <p class="small muted">Mounjovy gives general information only. It does not replace your prescriber or pharmacist.</p>`,
+
+  setup: () => {
+    const drug = pick.drug ?? P.drug, dose = pick.dose ?? P.dose;
+    return `<h1>Which medicine are you on?</h1>${note()}
+    <div class="panel"><div class="chips">${Object.keys(DRUGS).map(d => `<button class="chip" data-drug="${d}" aria-pressed="${drug === d}">${d}</button>`).join("")}</div>
+    ${drug ? `<label>Your current dose</label><div class="chips">${DRUGS[drug].doses.map(d => `<button class="chip" data-dose="${d}" aria-pressed="${dose === d}">${d}</button>`).join("")}</div>
+    <p class="small muted">Your prescriber sets your dose. This only tailors the guides you see.</p>` : ""}
+    <button class="primary block" id="setupDone" ${drug && dose ? "" : "disabled"}>Continue</button></div>`;
+  },
+
+  home: () => {
+    const last = D.logs[0], next = last ? new Date(new Date(last.taken_at).getTime() + 7 * 864e5) : null, site = SITES[D.logs.length % SITES.length];
+    return `<h1>Hello, ${esc(P.username)}</h1>${note()}
+    <div class="panel"><div class="row between"><span class="pill">${esc(P.drug)} · ${esc(P.dose)}</span><button data-go="setup" class="small">Change</button></div>
+      <p class="muted small">Next pen day</p><p class="big">${next ? fmt(next) : "Log your first dose"}</p>
+      <p class="small muted">Suggested site this week: <strong>${site}</strong></p>
+      <button class="primary block" id="logBtn">Log today's injection</button></div>
+    <div class="panel"><h2>Your log</h2>${D.logs.length ? `<ul class="plain">${D.logs.slice(0, 8).map(l => `<li><span>${fmt(l.taken_at)}</span><span>${esc(l.dose)}</span><span class="muted">${esc(l.site)}</span></li>`).join("")}</ul>` : `<p class="muted">No injections logged yet. Your history will build up here.</p>`}</div>`;
+  },
+
+  guides: () => {
+    const d = DRUGS[P.drug], vid = (VIDEOS[P.drug] || {})[P.dose];
+    return `<h1>Using your ${esc(P.drug)} pen</h1>
+    <p class="muted">${d.pen}. Showing guides for <strong>${esc(P.dose)}</strong>.</p>
+    <div class="panel"><h2>Your injection, step by step</h2>
+      ${vid ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}" title="How to inject ${esc(P.drug)} ${esc(P.dose)}" allowfullscreen loading="lazy"></iframe></div>` : `<div class="note info">Video for this dose is coming soon.</div>`}
+      <ol class="steps">${d.steps.map(s => `<li>${s}</li>`).join("")}</ol>
+      <p class="small">Outline only. Always follow the <a href="${d.leaflet}" target="_blank" rel="noopener">official patient leaflet</a> that came with your pen.</p></div>
+    <div class="panel"><h2>More guides</h2><ul class="plain">${MORE_GUIDES.map(g => `<li><span>${g}</span><span class="pill hold">Soon</span></li>`).join("")}</ul></div>`;
+  },
+
+  forum: () => !P.subscribed ? `<h1>Forum</h1>${note()}` + paywall("The forum") : `<h1>${esc(P.drug)} forum</h1>${note()}
+    <div class="note info">Every post is checked before it shows. Share your experience, not medical advice.</div>
+    <form class="panel" id="postForm"><label for="postText">Ask or share something</label><textarea id="postText" rows="3" required maxlength="1000"></textarea><button class="primary">Post</button></form>
+    ${D.posts.map(p => `<div class="panel"><p class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</p><p>${esc(p.body)}</p></div>`).join("") || `<p class="muted">No posts yet. Be the first.</p>`}`,
+
+  assistant: () => !P.subscribed ? `<h1>Mounjovy AI assistant</h1>${note()}` + paywall("The assistant") : `<h1>Mounjovy AI assistant</h1>
+    <div class="note warn">Not a pharmacist or doctor. General information from the patient leaflet only. In an emergency call 999.</div>${note()}
+    <div class="panel">${chat.length ? chat.map(m => `<div class="msg ${m.role === "user" ? "me" : "ai"}">${esc(m.content).replace(/\n/g, "<br>")}</div>`).join("") : `<p class="muted">Ask a question about your pen or how you're feeling.</p>`}</div>
+    <div class="chips">${SUGGESTED.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+    <form class="panel" id="askForm"><label for="askText">Your question</label><textarea id="askText" rows="2" required maxlength="600"></textarea><button class="primary">Ask</button></form>`,
+
+  more: () => `<h1>More</h1>${note()}
+    <div class="panel"><h2>Stay safe: unlicensed products</h2>
+      <div class="note crit">Retatrutide ("Reta") is not a licensed medicine in the UK. Anything sold under that name is illegal and unchecked.</div>
+      <p class="small">The UK regulator, the MHRA, has seized fake and unlicensed weight loss pens made in illegal factories. You cannot know what is in them or how strong they are.</p>
+      <ul class="plain"><li><span>Only use a pen prescribed for you and supplied by a registered pharmacy</span></li><li><span>Never buy from social media, beauty salons or a friend</span></li><li><span>Report side effects or a suspect product to the MHRA Yellow Card scheme</span></li></ul>
+      <a href="https://yellowcard.mhra.gov.uk/" target="_blank" rel="noopener" class="small">MHRA Yellow Card scheme</a></div>
+    ${CONFIG.PARTNERS.length ? `<div class="panel"><h2>Registered pharmacy partners</h2>${CONFIG.PARTNERS.map(p => `<p><a href="${esc(p.url)}" target="_blank" rel="noopener sponsored"><strong>${esc(p.name)}</strong></a><br><span class="small muted">${esc(p.text)}</span></p>`).join("")}<p class="small muted">Paid partnership.</p></div>` : ""}
+    ${P.is_owner ? `<div class="panel"><div class="row between"><h2>Owner view: flagged posts</h2><span class="pill">${D.flagged.length} waiting</span></div>
+      ${D.flagged.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Flagged")}</strong> · ${esc(p.username)}<br>${esc(p.body)}
+        <div class="row" style="margin-top:8px"><button class="small" data-mod="ok" data-id="${esc(p.id)}">Approve</button><button class="small" data-mod="removed" data-id="${esc(p.id)}">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting.</p>`}</div>` : ""}
+    <div class="panel"><p class="small">Signed in as <strong>${esc(P.username)}</strong> · Subscription: <strong>${P.subscribed ? "active" : "none"}</strong></p>
+      <div class="row">${P.subscribed ? `<button id="unsub">Manage subscription</button>` : ""}<button id="signOut">Sign out</button></div></div>`
+};
+
+async function render() {
+  let r = (location.hash || "").slice(1);
+  try {
+    if (!(await store.signedIn())) { P = null; r = "welcome"; }
+    else {
+      P = await store.profile();
+      if (!P.drug || !P.dose || r === "setup") r = "setup"; else if (!V[r] || r === "welcome") r = "home";
+      if (r === "home") D.logs = await store.logs();
+      if (r === "forum" && P.subscribed) D.posts = await store.posts(P.drug);
+      if (r === "more" && P.is_owner) D.flagged = await store.flagged();
+    }
+  } catch (e) { notice = e.message; if (!P) r = "welcome"; }
+  $("view").innerHTML = V[r]();
+  $("tabs").hidden = r === "welcome" || r === "setup";
+  document.querySelectorAll("nav button").forEach(b => b.dataset.go === r ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  notice = "";
+}
+const go = h => { if (location.hash.slice(1) === h) render(); else location.hash = h; };
+const act = async fn => { try { await fn(); } catch (e) { notice = e.message; } await render(); };
+
+async function ask(q) {
+  chat.push({ role: "user", content: q });
+  await render();
+  try { chat.push({ role: "assistant", content: await store.ask(q, chat.slice(-9, -1)) }); }
+  catch (e) { chat.pop(); notice = e.message; }
+  await render();
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.go) return go(b.dataset.go);
+  if (b.dataset.drug) { pick = { drug: b.dataset.drug, dose: null }; return render(); }
+  if (b.dataset.dose) { pick.dose = b.dataset.dose; pick.drug = pick.drug ?? P.drug; return render(); }
+  if (b.dataset.q) return ask(b.dataset.q);
+  if (b.dataset.mod) return act(() => store.setPostStatus(isNaN(b.dataset.id) ? b.dataset.id : Number(b.dataset.id), b.dataset.mod));
+  if (b.id === "authToggle") { authMode = authMode === "signup" ? "signin" : "signup"; return render(); }
+  if (b.id === "setupDone") return act(async () => { await store.saveProfile({ drug: pick.drug ?? P.drug, dose: pick.dose ?? P.dose }); pick = {}; location.hash = "home"; });
+  if (b.id === "logBtn") return act(() => store.addLog(P.dose, SITES[D.logs.length % SITES.length]));
+  if (b.id === "subBtn") return act(() => store.subscribe());
+  if (b.id === "unsub") return act(() => store.unsubscribe());
+  if (b.id === "signOut") return act(async () => { await store.signOut(); chat = []; location.hash = ""; });
+});
+
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.id === "authForm") {
+    const email = $("email").value.trim(), pw = $("password").value;
+    return act(() => authMode === "signup" ? store.signUp(email, pw, $("uname").value.trim()) : store.signIn(email, pw));
+  }
+  if (e.target.id === "postForm") {
+    const t = $("postText").value.trim(); if (!t) return;
+    return act(async () => { const r = await store.addPost(t); if (r.status !== "ok") notice = "Thanks. Your post is being reviewed before it appears."; });
+  }
+  if (e.target.id === "askForm") { const q = $("askText").value.trim(); if (q) ask(q); }
+});
+
+addEventListener("hashchange", render);
+try { store = await makeStore(CONFIG); $("modeTag").hidden = !store.demo; await render(); }
+catch (e) { $("view").innerHTML = `<div class="note err">Mounjovy could not start. Check your connection and reload.</div>`; }

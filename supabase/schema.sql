@@ -1,0 +1,70 @@
+-- Mounjovy database. Paste this whole file into the Supabase SQL editor and run it once.
+
+create table public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  username text unique not null check (username ~ '^[A-Za-z0-9_]{3,20}$'),
+  drug text,
+  dose text,
+  subscribed boolean not null default false,
+  is_owner boolean not null default false,
+  stripe_customer text,
+  created_at timestamptz not null default now()
+);
+
+create table public.logs (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  taken_at timestamptz not null default now(),
+  dose text not null,
+  site text not null
+);
+
+create table public.posts (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  username text not null,
+  drug text not null,
+  body text not null check (char_length(body) <= 1000),
+  status text not null check (status in ('ok','hold','flag','removed')),
+  reason text,
+  created_at timestamptz not null default now()
+);
+create index posts_feed on public.posts (drug, status, created_at desc);
+
+-- A profile is created automatically when someone signs up, using the username they chose.
+create function public.handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, username) values (new.id, new.raw_user_meta_data->>'username');
+  return new;
+end $$;
+create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+
+create function public.is_subscribed() returns boolean language sql stable security definer set search_path = public as
+  $$ select coalesce((select subscribed from profiles where id = auth.uid()), false) $$;
+create function public.is_owner() returns boolean language sql stable security definer set search_path = public as
+  $$ select coalesce((select is_owner from profiles where id = auth.uid()), false) $$;
+
+alter table public.profiles enable row level security;
+alter table public.logs enable row level security;
+alter table public.posts enable row level security;
+
+-- Profiles: people see and edit only their own, and can never change subscribed or is_owner.
+create policy "own profile read" on public.profiles for select using (id = auth.uid());
+create policy "own profile update" on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
+revoke insert, update, delete on public.profiles from anon, authenticated;
+grant update (username, drug, dose) on public.profiles to authenticated;
+
+-- Logs: private to each person.
+create policy "own logs" on public.logs for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Posts: subscribers read approved posts; the owner reads everything and can approve or remove.
+-- New posts are only ever written by the server after the AI check, never from the app directly.
+create policy "subscribers read approved" on public.posts for select using (status = 'ok' and public.is_subscribed());
+create policy "owner reads all" on public.posts for select using (public.is_owner());
+create policy "owner moderates" on public.posts for update using (public.is_owner()) with check (public.is_owner());
+revoke insert, delete on public.posts from anon, authenticated;
+revoke update on public.posts from anon, authenticated;
+grant update (status) on public.posts to authenticated;
+
+-- After you have signed up in the app, make yourself the owner (swap in your username):
+-- update public.profiles set is_owner = true, subscribed = true where username = 'your_username';

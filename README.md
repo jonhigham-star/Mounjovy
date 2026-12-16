@@ -1,7 +1,61 @@
 # Mounjovy
 
-Prototype of the Mounjovy companion app for people on weekly weight loss injection pens.
+Companion app for people on weekly weight loss injection pens: injection tracker, pen guides, a paid forum checked by AI, and a paid AI assistant.
 
-Open `index.html` in a browser. Example data only: no real accounts, payments or AI yet.
+## What's in here
 
-Never commit passwords or API keys to this repository.
+| Folder | What it is |
+| --- | --- |
+| `www/` | The app itself. Runs in a browser and is what goes inside the App Store build. |
+| `www/js/config.js` | Public settings: database address, price label, pharmacy partners. |
+| `www/js/data.js` | Medicines, doses, guide steps and video IDs. |
+| `netlify/functions/` | Server side: assistant, forum moderation, payments. |
+| `netlify/lib/leaflets.js` | Official leaflet text the assistant answers from. |
+| `supabase/schema.sql` | Database tables and access rules. |
+| `capacitor.config.json` | Wrapper settings for the iPhone and Android builds. |
+
+## Demo mode
+
+With `SUPABASE_URL` empty in `www/js/config.js`, the app runs in demo mode: everything stays on the device, there are no real accounts or payments, and the assistant gives a placeholder answer. A "Demo mode" tag shows in the header.
+
+## Going live
+
+1. **Netlify** – add a new site from this repository. It reads `netlify.toml`, so no build settings are needed.
+2. **Supabase** – create a project, open the SQL editor, paste in `supabase/schema.sql` and run it. Copy the project URL and anon key into `www/js/config.js`.
+3. **Anthropic** – create an API key for the assistant and forum checks.
+4. **Stripe** – create a subscription product and price. Add a webhook pointing at `https://YOUR-SITE/api/stripe-webhook` for `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
+5. **Netlify environment variables** – set these in the site settings. Never put them in this repository.
+
+| Variable | From |
+| --- | --- |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase project settings |
+| `ANTHROPIC_API_KEY` | Anthropic console |
+| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` | Stripe dashboard |
+| `OWNER_EMAIL`, `RESEND_API_KEY` (optional) | Emails you when a post is held or flagged |
+
+6. **Owner account** – sign up in the app, then run the last line of `schema.sql` with your username. The More tab then shows flagged posts with Approve and Remove.
+7. **Leaflets** – paste the official patient leaflet text into `netlify/lib/leaflets.js`, with permission. Until then the assistant declines medicine questions.
+
+## App Store and Google Play
+
+Needs a Mac with Xcode (iPhone) or Android Studio, plus Apple and Google developer accounts.
+
+```
+npm install
+npm run ios       # or: npm run android
+```
+
+Before submitting:
+
+- Set `API_BASE` in `www/js/config.js` to the live site address.
+- Replace `www/icon.svg` with proper PNG app icons.
+- Add Apple and Google in-app purchase. Both stores require their own payment system for subscriptions sold inside the app; Stripe here covers the website only.
+- Both stores review health and medical apps closely. Expect questions about the assistant and the forum.
+
+## Before launch: get these checked
+
+- **Name.** "Mounjovy" echoes two registered medicine brands. UK advertising guidance treats a product name that references a prescription-only medicine as advertising it, and there is trade mark risk.
+- **Pharmacy links.** UK rules ban advertising prescription-only medicines to the public. `PARTNERS` in `config.js` is empty for that reason.
+- **Assistant.** Software that gives personal medical advice can count as a medical device. The assistant is limited to general leaflet information and hands urgent questions to a person, but this needs a regulatory opinion.
+- **Health data.** Injection logs are health data under UK GDPR. A privacy policy and a data protection assessment are needed before real users sign up.
+- **Videos.** Only add videos you own or have permission to show.
