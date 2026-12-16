@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = d => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
-let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [];
+let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
 let D = { logs: [], posts: [], flagged: [] };
 
 const SUGGESTED = ["I feel sick after my injection. Is that normal?", "I missed my dose. What do I do?", "How should I store my pen?"];
@@ -50,7 +50,10 @@ const V = {
       <p class="muted small">Next pen day</p><p class="big">${next ? fmt(next) : "Log your first dose"}</p>
       <p class="small muted">Suggested site this week: <strong>${site}</strong></p>
       <button class="primary block" id="logBtn">Log today's injection</button></div>
-    <div class="panel"><h2>Your log</h2>${D.logs.length ? `<ul class="plain">${D.logs.slice(0, 8).map(l => `<li><span>${fmt(l.taken_at)}</span><span>${esc(l.dose)}</span><span class="muted">${esc(l.site)}</span></li>`).join("")}</ul>` : `<p class="muted">No injections logged yet. Your history will build up here.</p>`}</div>`;
+    <div class="panel"><h2>Your log</h2>${D.logs.length ? `<ul class="plain">${D.logs.slice(0, 8).map(l => { const k = String(l.id ?? l.taken_at); return k === confirmDel
+        ? `<li><span>Remove ${fmt(l.taken_at)}?</span><span class="row"><button class="small" data-del-yes="${esc(k)}">Yes, remove</button><button class="small" id="delNo">Keep</button></span></li>`
+        : `<li><span>${fmt(l.taken_at)}</span><span>${esc(l.dose)}</span><span class="muted">${esc(l.site)}</span><button class="small" data-del="${esc(k)}" aria-label="Remove entry for ${fmt(l.taken_at)}">Remove</button></li>`; }).join("")}</ul>
+      <p class="small muted">Logged one by mistake? Remove it and your next pen day goes back to what it was.</p>` : `<p class="muted">No injections logged yet. Your history will build up here.</p>`}</div>`;
   },
 
   guides: () => {
@@ -127,6 +130,9 @@ document.addEventListener("click", e => {
   if (b.dataset.dose) { pick.dose = b.dataset.dose; pick.drug = pick.drug ?? P.drug; return render(); }
   if (b.dataset.q) return ask(b.dataset.q);
   if (b.dataset.mod) return act(() => store.setPostStatus(isNaN(b.dataset.id) ? b.dataset.id : Number(b.dataset.id), b.dataset.mod));
+  if (b.dataset.del) { confirmDel = b.dataset.del; return render(); }
+  if (b.id === "delNo") { confirmDel = null; return render(); }
+  if (b.dataset.delYes) return act(async () => { const k = b.dataset.delYes; confirmDel = null; await store.deleteLog(D.logs.find(l => String(l.id ?? l.taken_at) === k)); });
   if (b.id === "recheck") return render();
   if (b.id === "authToggle") { authMode = authMode === "signup" ? "signin" : "signup"; return render(); }
   if (b.id === "setupDone") return act(async () => { await store.saveProfile({ drug: pick.drug ?? P.drug, dose: pick.dose ?? P.dose }); pick = {}; location.hash = "home"; });

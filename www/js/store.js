@@ -34,6 +34,7 @@ async function live(cfg) {
     async saveProfile(p) { ok(await sb.from("profiles").update(p).eq("id", await uid())); },
     async logs() { return ok(await sb.from("logs").select("*").order("taken_at", { ascending: false }).limit(20)); },
     async addLog(dose, site) { ok(await sb.from("logs").insert({ user_id: await uid(), dose, site })); },
+    async deleteLog(log) { if (log) ok(await sb.from("logs").delete().eq("id", log.id)); },
     async posts(drug) {
       return ok(await sb.from("posts").select("id,username,body,created_at").eq("drug", drug).eq("status", "ok")
         .order("created_at", { ascending: false }).limit(50));
@@ -90,6 +91,7 @@ function demo() {
     async saveProfile(p) { Object.assign(S, p); save(); },
     async logs() { return S.logs; },
     async addLog(dose, site) { S.logs.unshift({ taken_at: new Date().toISOString(), dose, site }); save(); },
+    async deleteLog(log) { if (log) { S.logs = S.logs.filter(l => l.taken_at !== log.taken_at); save(); } },
     async posts(drug) { return S.posts.filter(p => p.status === "ok" && p.drug === drug); },
     async addPost(body) {
       const risky = /\b(sell|selling|buy|reta|retatrutide|double|dm me)\b/i.test(body);
