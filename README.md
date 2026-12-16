@@ -7,6 +7,7 @@ Companion app for people on weekly weight loss injection pens: injection tracker
 | Folder | What it is |
 | --- | --- |
 | `www/` | The app itself. Runs in a browser and is what goes inside the App Store build. |
+| `www/admin.html` | Owner back end: members, approvals, free access, posts to review. |
 | `www/js/config.js` | Public settings: database address, price label, pharmacy partners. |
 | `www/js/data.js` | Medicines, doses, guide steps and video IDs. |
 | `netlify/functions/` | Server side: assistant, forum moderation, payments. |
@@ -23,7 +24,7 @@ With `SUPABASE_URL` empty in `www/js/config.js`, the app runs in demo mode: ever
 1. **Netlify** – add a new site from this repository. It reads `netlify.toml`, so no build settings are needed.
 2. **Supabase** – create a project, open the SQL editor, paste in `supabase/schema.sql` and run it. Copy the project URL and anon key into `www/js/config.js`.
 3. **Anthropic** – create an API key for the assistant and forum checks.
-4. **Stripe** – create a subscription product and price. Add a webhook pointing at `https://YOUR-SITE/api/stripe-webhook` for `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
+4. **Stripe** – create a subscription product priced at £9.99 a month and copy its price ID. Add a webhook pointing at `https://YOUR-SITE/api/stripe-webhook` for `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
 5. **Netlify environment variables** – set these in the site settings. Never put them in this repository.
 
 | Variable | From |
@@ -33,7 +34,7 @@ With `SUPABASE_URL` empty in `www/js/config.js`, the app runs in demo mode: ever
 | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` | Stripe dashboard |
 | `OWNER_EMAIL`, `RESEND_API_KEY` (optional) | Emails you when a post is held or flagged |
 
-6. **Owner account** – sign up in the app, then run the last line of `schema.sql` with your username. The More tab then shows flagged posts with Approve and Remove.
+6. **Owner account** – sign up in the app, then run the last line of `schema.sql` with your username. You can then sign in at `https://YOUR-SITE/admin.html` to approve or suspend members, give free access, review held posts, and switch on approval for new sign-ups.
 7. **Leaflets** – paste the official patient leaflet text into `netlify/lib/leaflets.js`, with permission. Until then the assistant declines medicine questions.
 
 ## App Store and Google Play

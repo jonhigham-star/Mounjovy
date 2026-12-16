@@ -6,6 +6,7 @@ create table public.profiles (
   drug text,
   dose text,
   subscribed boolean not null default false,
+  approved boolean not null default true,
   is_owner boolean not null default false,
   stripe_customer text,
   created_at timestamptz not null default now()
@@ -31,16 +32,26 @@ create table public.posts (
 );
 create index posts_feed on public.posts (drug, status, created_at desc);
 
+-- One row of app settings, changed from the admin page. Only the server can read or write it.
+create table public.settings (
+  id int primary key default 1 check (id = 1),
+  require_approval boolean not null default false
+);
+insert into public.settings (id) values (1);
+alter table public.settings enable row level security;
+
 -- A profile is created automatically when someone signs up, using the username they chose.
+-- If "new members need approval" is on, they start unapproved.
 create function public.handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, username) values (new.id, new.raw_user_meta_data->>'username');
+  insert into public.profiles (id, username, approved)
+  values (new.id, new.raw_user_meta_data->>'username', not (select require_approval from public.settings where id = 1));
   return new;
 end $$;
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 
 create function public.is_subscribed() returns boolean language sql stable security definer set search_path = public as
-  $$ select coalesce((select subscribed from profiles where id = auth.uid()), false) $$;
+  $$ select coalesce((select subscribed and approved from profiles where id = auth.uid()), false) $$;
 create function public.is_owner() returns boolean language sql stable security definer set search_path = public as
   $$ select coalesce((select is_owner from profiles where id = auth.uid()), false) $$;
 
@@ -67,4 +78,4 @@ revoke update on public.posts from anon, authenticated;
 grant update (status) on public.posts to authenticated;
 
 -- After you have signed up in the app, make yourself the owner (swap in your username):
--- update public.profiles set is_owner = true, subscribed = true where username = 'your_username';
+-- update public.profiles set is_owner = true, subscribed = true, approved = true where username = 'your_username';

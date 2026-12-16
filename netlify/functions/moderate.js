@@ -31,7 +31,8 @@ exports.handler = async event => {
     const user = await getUser(event);
     if (!user) return json(401, { error: "Please sign in again." });
     const profile = await getProfile(user.id);
-    if (!profile?.subscribed) return json(402, { error: "The forum is for subscribers." });
+    if (!profile?.approved) return json(403, { error: "Your account is waiting for approval." });
+    if (!profile.subscribed) return json(402, { error: "The forum is for subscribers." });
     if (!profile.drug) return json(400, { error: "Choose your medicine first." });
 
     const body = String(JSON.parse(event.body || "{}").body || "").trim().slice(0, 1000);

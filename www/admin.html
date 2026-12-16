@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mounjovy admin</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<style>
+.app{max-width:980px;padding-bottom:40px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 10px;border-top:1px solid var(--line);white-space:nowrap}
+th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-top:0}
+td button{padding:6px 10px;font-size:13px}
+.switch{display:flex;align-items:center;gap:10px}
+.switch input{width:20px;height:20px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand" style="display:flex;align-items:center;gap:9px"><img src="icon.svg" width="30" height="30" alt=""><div>Moun<span>jovy</span> admin</div></div>
+    <span class="tag" id="modeTag" hidden>Demo mode · example members</span>
+  </header>
+  <main id="view" class="stack"><p class="muted">Loading…</p></main>
+</div>
+<script type="module" src="js/admin.js"></script>
+</body>
+</html>

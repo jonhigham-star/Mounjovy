@@ -45,7 +45,8 @@ async function live(cfg) {
     async setPostStatus(id, status) { ok(await sb.from("posts").update({ status }).eq("id", id)); },
     async ask(question, history) { return (await api("assistant", { question, history })).answer; },
     async subscribe() { const { url } = await api("checkout", { origin: location.origin }); location.href = url; },
-    async unsubscribe() { const { url } = await api("checkout", { origin: location.origin, portal: true }); location.href = url; }
+    async unsubscribe() { const { url } = await api("checkout", { origin: location.origin, portal: true }); location.href = url; },
+    async admin(body) { return api("admin", body); }
   };
 }
 
@@ -65,7 +66,27 @@ function demo() {
     async signUp(email, password, username) { S.user = username; save(); },
     async signIn(email) { S.user = S.user || email.split("@")[0]; save(); },
     async signOut() { S.user = null; save(); },
-    async profile() { return { username: S.user, drug: S.drug, dose: S.dose, subscribed: S.subscribed, is_owner: true }; },
+    async profile() { return { username: S.user, drug: S.drug, dose: S.dose, subscribed: S.subscribed, is_owner: true, approved: true }; },
+    // Demo back end: you plus two example members, so the admin page has something to show.
+    async admin(b) {
+      S.members = S.members || [
+        { id: "ex1", username: "example_member_1", email: "example1@example.com", drug: "Wegovy", dose: "0.5 mg", subscribed: true, approved: true, created_at: "2026-12-10" },
+        { id: "ex2", username: "example_member_2", email: "example2@example.com", drug: "Mounjaro", dose: "2.5 mg", subscribed: false, approved: false, created_at: "2026-12-15" }
+      ];
+      if (b.action === "member") {
+        const m = S.members.find(m => m.id === b.id);
+        if (m) { if ("approved" in b) m.approved = b.approved; if ("subscribed" in b) m.subscribed = b.subscribed; }
+        else if (b.id === "me" && "subscribed" in b) S.subscribed = b.subscribed;
+      }
+      if (b.action === "post") { const p = S.posts.find(p => String(p.id) === String(b.id)); if (p) p.status = b.status; }
+      if (b.action === "setting") S.require_approval = b.require_approval;
+      save();
+      return {
+        members: [{ id: "me", username: S.user, email: "", drug: S.drug, dose: S.dose, subscribed: S.subscribed, approved: true, is_owner: true, created_at: new Date().toISOString() }, ...S.members],
+        posts: S.posts.filter(p => p.status === "hold" || p.status === "flag").map(p => ({ ...p, created_at: p.created_at || null })),
+        require_approval: !!S.require_approval
+      };
+    },
     async saveProfile(p) { Object.assign(S, p); save(); },
     async logs() { return S.logs; },
     async addLog(dose, site) { S.logs.unshift({ taken_at: new Date().toISOString(), dose, site }); save(); },

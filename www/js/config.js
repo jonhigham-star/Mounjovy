@@ -7,7 +7,7 @@ export const CONFIG = {
   // for example "https://mounjovy.netlify.app".
   API_BASE: "",
   // Shown on the subscribe screen, for example "£4.99 a month".
-  PRICE_LABEL: "",
+  PRICE_LABEL: "£9.99 a month",
   // Registered pharmacy partners. Keep empty until a regulatory adviser has approved
   // the wording: UK rules ban advertising prescription-only medicines to the public.
   // Each entry: { name: "Partner name", text: "Approved wording", url: "https://..." }

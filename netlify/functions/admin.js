@@ -1,0 +1,62 @@
+// Owner-only back end. Every call checks the caller is an owner before doing anything.
+const { env, json, preflight, getUser, getProfile, db } = require("../lib/common.js");
+
+const patch = (path, body) => db(path, { method: "PATCH", body: JSON.stringify(body) });
+
+async function emails() {
+  try {
+    const r = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?per_page=1000`, {
+      headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` }
+    });
+    if (!r.ok) return {};
+    const j = await r.json();
+    return Object.fromEntries((j.users || []).map(u => [u.id, u.email]));
+  } catch (e) { return {}; }
+}
+
+exports.handler = async event => {
+  const pre = preflight(event); if (pre) return pre;
+  try {
+    const user = await getUser(event);
+    if (!user) return json(401, { error: "Please sign in again." });
+    const me = await getProfile(user.id);
+    if (!me?.is_owner) return json(403, { error: "This account is not an owner account." });
+
+    const b = JSON.parse(event.body || "{}");
+    if (b.action === "overview") {
+      const [members, posts, settings, mail] = await Promise.all([
+        db("profiles?select=id,username,drug,dose,subscribed,approved,is_owner,created_at&order=created_at.desc&limit=500"),
+        db("posts?status=in.(hold,flag)&select=id,username,drug,body,status,reason,created_at&order=created_at.desc&limit=200"),
+        db("settings?id=eq.1&select=require_approval"),
+        emails()
+      ]);
+      return json(200, {
+        members: members.map(m => ({ ...m, email: mail[m.id] || "" })),
+        posts,
+        require_approval: !!settings[0]?.require_approval
+      });
+    }
+    if (b.action === "member") {
+      const body = {};
+      if (typeof b.approved === "boolean") body.approved = b.approved;
+      if (typeof b.subscribed === "boolean") body.subscribed = b.subscribed;
+      if (!b.id || !Object.keys(body).length) return json(400, { error: "Nothing to change." });
+      if (b.id === user.id && body.approved === false) return json(400, { error: "You can't suspend your own account." });
+      await patch(`profiles?id=eq.${encodeURIComponent(b.id)}`, body);
+      return json(200, { ok: true });
+    }
+    if (b.action === "post") {
+      if (!["ok", "removed"].includes(b.status)) return json(400, { error: "Unknown status." });
+      await patch(`posts?id=eq.${encodeURIComponent(b.id)}`, { status: b.status });
+      return json(200, { ok: true });
+    }
+    if (b.action === "setting") {
+      await patch("settings?id=eq.1", { require_approval: !!b.require_approval });
+      return json(200, { ok: true });
+    }
+    return json(400, { error: "Unknown action." });
+  } catch (e) {
+    console.error(e);
+    return json(500, { error: "The admin service is unavailable right now. Try again shortly." });
+  }
+};

@@ -30,6 +30,10 @@ const V = {
     </form>
     <p class="small muted">Mounjovy gives general information only. It does not replace your prescriber or pharmacist.</p>`,
 
+  pending: () => `<h1>Thanks, ${esc(P.username)}. You're on the list.</h1>
+    <div class="panel"><p>Your account is waiting for approval. You'll be able to use Mounjovy as soon as it's approved.</p>
+    <div class="row"><button id="recheck" class="primary">Check again</button><button id="signOut">Sign out</button></div></div>`,
+
   setup: () => {
     const drug = pick.drug ?? P.drug, dose = pick.dose ?? P.dose;
     return `<h1>Which medicine are you on?</h1>${note()}
@@ -78,7 +82,8 @@ const V = {
       <ul class="plain"><li><span>Only use a pen prescribed for you and supplied by a registered pharmacy</span></li><li><span>Never buy from social media, beauty salons or a friend</span></li><li><span>Report side effects or a suspect product to the MHRA Yellow Card scheme</span></li></ul>
       <a href="https://yellowcard.mhra.gov.uk/" target="_blank" rel="noopener" class="small">MHRA Yellow Card scheme</a></div>
     ${CONFIG.PARTNERS.length ? `<div class="panel"><h2>Registered pharmacy partners</h2>${CONFIG.PARTNERS.map(p => `<p><a href="${esc(p.url)}" target="_blank" rel="noopener sponsored"><strong>${esc(p.name)}</strong></a><br><span class="small muted">${esc(p.text)}</span></p>`).join("")}<p class="small muted">Paid partnership.</p></div>` : ""}
-    ${P.is_owner ? `<div class="panel"><div class="row between"><h2>Owner view: flagged posts</h2><span class="pill">${D.flagged.length} waiting</span></div>
+    ${P.is_owner ? `<div class="panel"><div class="row between"><h2>Owner</h2><a href="admin.html">Open admin</a></div></div>
+    <div class="panel"><div class="row between"><h2>Owner view: flagged posts</h2><span class="pill">${D.flagged.length} waiting</span></div>
       ${D.flagged.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Flagged")}</strong> · ${esc(p.username)}<br>${esc(p.body)}
         <div class="row" style="margin-top:8px"><button class="small" data-mod="ok" data-id="${esc(p.id)}">Approve</button><button class="small" data-mod="removed" data-id="${esc(p.id)}">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting.</p>`}</div>` : ""}
     <div class="panel"><p class="small">Signed in as <strong>${esc(P.username)}</strong> · Subscription: <strong>${P.subscribed ? "active" : "none"}</strong></p>
@@ -91,14 +96,15 @@ async function render() {
     if (!(await store.signedIn())) { P = null; r = "welcome"; }
     else {
       P = await store.profile();
-      if (!P.drug || !P.dose || r === "setup") r = "setup"; else if (!V[r] || r === "welcome") r = "home";
+      if (P.approved === false) r = "pending";
+      else if (!P.drug || !P.dose || r === "setup") r = "setup"; else if (!V[r] || r === "welcome" || r === "pending") r = "home";
       if (r === "home") D.logs = await store.logs();
       if (r === "forum" && P.subscribed) D.posts = await store.posts(P.drug);
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
     }
   } catch (e) { notice = e.message; if (!P) r = "welcome"; }
   $("view").innerHTML = V[r]();
-  $("tabs").hidden = r === "welcome" || r === "setup";
+  $("tabs").hidden = r === "welcome" || r === "setup" || r === "pending";
   document.querySelectorAll("nav button").forEach(b => b.dataset.go === r ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   notice = "";
 }
@@ -121,6 +127,7 @@ document.addEventListener("click", e => {
   if (b.dataset.dose) { pick.dose = b.dataset.dose; pick.drug = pick.drug ?? P.drug; return render(); }
   if (b.dataset.q) return ask(b.dataset.q);
   if (b.dataset.mod) return act(() => store.setPostStatus(isNaN(b.dataset.id) ? b.dataset.id : Number(b.dataset.id), b.dataset.mod));
+  if (b.id === "recheck") return render();
   if (b.id === "authToggle") { authMode = authMode === "signup" ? "signin" : "signup"; return render(); }
   if (b.id === "setupDone") return act(async () => { await store.saveProfile({ drug: pick.drug ?? P.drug, dose: pick.dose ?? P.dose }); pick = {}; location.hash = "home"; });
   if (b.id === "logBtn") return act(() => store.addLog(P.dose, SITES[D.logs.length % SITES.length]));

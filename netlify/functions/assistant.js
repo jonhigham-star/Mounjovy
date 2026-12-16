@@ -12,7 +12,8 @@ exports.handler = async event => {
     const user = await getUser(event);
     if (!user) return json(401, { error: "Please sign in again." });
     const profile = await getProfile(user.id);
-    if (!profile?.subscribed) return json(402, { error: "The assistant is for subscribers." });
+    if (!profile?.approved) return json(403, { error: "Your account is waiting for approval." });
+    if (!profile.subscribed) return json(402, { error: "The assistant is for subscribers." });
 
     const { question = "", history = [] } = JSON.parse(event.body || "{}");
     const q = String(question).slice(0, 600).trim();

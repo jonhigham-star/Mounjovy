@@ -1,0 +1,76 @@
+import { CONFIG } from "./config.js";
+import { makeStore } from "./store.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const day = d => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+let store, notice = "", O = null;
+
+const note = () => notice ? `<div class="note err" role="alert">${esc(notice)}</div>` : "";
+
+const login = () => `<h1>Owner sign-in</h1>${note()}
+  <form class="panel" id="loginForm" style="max-width:420px">
+    <label for="email">Email address</label><input id="email" type="email" required autocomplete="email">
+    <label for="password">Password</label><input id="password" type="password" required autocomplete="current-password">
+    <button class="primary block">Sign in</button>
+  </form>
+  <p class="small muted">Use the same email and password as your Mounjovy account. Only owner accounts can open this page.</p>`;
+
+const dash = () => {
+  const m = O.members, pending = m.filter(x => !x.approved);
+  return `<div class="row between"><h1>Dashboard</h1><div class="row"><a href="index.html">Open the app</a><button id="signOut">Sign out</button></div></div>${note()}
+  <div class="tiles">
+    <div class="panel"><p class="small muted">Members</p><p class="big">${m.length}</p></div>
+    <div class="panel"><p class="small muted">Subscribers</p><p class="big">${m.filter(x => x.subscribed).length}</p></div>
+    <div class="panel"><p class="small muted">Waiting for approval</p><p class="big">${pending.length}</p></div>
+    <div class="panel"><p class="small muted">Posts to review</p><p class="big">${O.posts.length}</p></div>
+  </div>
+  <div class="panel"><label class="switch" for="reqApproval"><input type="checkbox" id="reqApproval" ${O.require_approval ? "checked" : ""}> New members need my approval before they can use the app</label>
+    <p class="small muted">Off: people can use the app as soon as they sign up. On: they wait until you approve them below. You can suspend anyone at any time either way.</p></div>
+  <div class="panel"><h2>Posts to review</h2>
+    ${O.posts.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Held")}</strong> · ${esc(p.username)} · ${esc(p.drug)} forum · ${day(p.created_at)}<br>${esc(p.body)}
+      <div class="row" style="margin-top:8px"><button data-post="${esc(p.id)}" data-status="ok">Approve</button><button data-post="${esc(p.id)}" data-status="removed">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting. Posts the AI check holds or flags appear here.</p>`}</div>
+  <div class="panel"><h2>Members</h2><div class="scroll"><table>
+    <thead><tr><th>Username</th><th>Email</th><th>Medicine</th><th>Joined</th><th>Status</th><th>Subscription</th><th>Actions</th></tr></thead>
+    <tbody>${m.map(x => `<tr><td>${esc(x.username)}${x.is_owner ? ` <span class="pill">Owner</span>` : ""}</td><td>${esc(x.email)}</td><td>${esc(x.drug || "")} ${esc(x.dose || "")}</td><td>${day(x.created_at)}</td>
+      <td>${x.approved ? `<span class="pill">Approved</span>` : `<span class="pill hold">Waiting</span>`}</td>
+      <td>${x.subscribed ? `<span class="pill">Active</span>` : `<span class="muted">None</span>`}</td>
+      <td><div class="row">${x.is_owner ? "" : `<button data-member="${esc(x.id)}" data-approved="${!x.approved}">${x.approved ? "Suspend" : "Approve"}</button>`}
+        <button data-member="${esc(x.id)}" data-subscribed="${!x.subscribed}">${x.subscribed ? "Remove access" : "Give free access"}</button></div></td></tr>`).join("")}</tbody>
+  </table></div>
+  <p class="small muted">"Give free access" unlocks the forum and assistant without payment. Paid subscriptions and refunds are managed in Stripe.</p></div>`;
+};
+
+async function render() {
+  try {
+    if (!(await store.signedIn())) { $("view").innerHTML = login(); notice = ""; return; }
+    O = await store.admin({ action: "overview" });
+    $("view").innerHTML = dash();
+  } catch (e) {
+    $("view").innerHTML = `<h1>Mounjovy admin</h1><div class="note err">${esc(e.message)}</div><div class="row"><button id="signOut">Sign out</button></div>`;
+  }
+  notice = "";
+}
+const act = async fn => { try { await fn(); } catch (e) { notice = e.message; } await render(); };
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "signOut") return act(() => store.signOut());
+  if (b.dataset.post) return act(() => store.admin({ action: "post", id: b.dataset.post, status: b.dataset.status }));
+  if (b.dataset.member) {
+    const p = { action: "member", id: b.dataset.member };
+    if (b.dataset.approved) p.approved = b.dataset.approved === "true";
+    if (b.dataset.subscribed) p.subscribed = b.dataset.subscribed === "true";
+    return act(() => store.admin(p));
+  }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "reqApproval") act(() => store.admin({ action: "setting", require_approval: e.target.checked }));
+});
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.id === "loginForm") act(() => store.signIn($("email").value.trim(), $("password").value));
+});
+
+try { store = await makeStore(CONFIG); $("modeTag").hidden = !store.demo; await render(); }
+catch (e) { $("view").innerHTML = `<div class="note err">The admin page could not start. Check your connection and reload.</div>`; }
