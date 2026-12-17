@@ -61,3 +61,5 @@ Before submitting:
 - **Assistant.** Software that gives personal medical advice can count as a medical device. The assistant is limited to general leaflet information and hands urgent questions to a person, but this needs a regulatory opinion.
 - **Health data.** Injection logs are health data under UK GDPR. A privacy policy and a data protection assessment are needed before real users sign up.
 - **Videos.** Only add videos you own or have permission to show.
+
+<!-- Rebuilt after server settings were added. -->
