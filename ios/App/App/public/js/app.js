@@ -11,7 +11,7 @@ const localDate = () => { const d = new Date(); return new Date(d - d.getTimezon
 
 let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
 let D = { logs: [], checkins: [], posts: [], flagged: [], videos: [], counts: {}, thread: null, blocks: [] };
-let topic = null, postId = null, confirmDelAcc = false;
+let topic = null, postId = null, confirmDelAcc = false, verify = null, sent = false;
 const SITE = CONFIG.API_BASE || "";
 const TM = "Mounjaro® is a registered trade mark of Eli Lilly and Company. Wegovy® is a registered trade mark of Novo Nordisk A/S. Mounjovy is independent and is not affiliated with, endorsed by or sponsored by either company.";
 const legal = `<a href="${SITE}/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="${SITE}/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>`;
@@ -58,6 +58,14 @@ const V = {
     <button class="primary block" id="startBtn">Get started</button>
     <button class="linkbtn center" id="haveBtn">I already have an account</button>
     <p class="small muted center">Guides and tracking are free. The forum and AI assistant are for subscribers.<br>Mounjovy gives general information only. It does not replace your prescriber or pharmacist.</p>`
+  : verify ? `<div><h1>Check your email</h1></div>
+    ${note()}
+    <div class="panel"><p>We've sent a verification link to <strong>${esc(verify)}</strong>.</p>
+      <p class="muted">Open the email and tap the link to confirm your address, then come back here and sign in. It can take a minute to arrive. Check your junk folder too.</p>
+      ${sent ? `<div class="note info">We've sent it again.</div>` : ""}
+      <button class="primary block" id="verifyDone">I've confirmed, sign me in</button>
+      <button class="linkbtn" id="verifyResend">Send the email again</button>
+      <button class="linkbtn" id="verifyBack">Use a different email</button></div>`
   : `<div><button class="linkbtn" id="introBtn">‹ What is Mounjovy?</button><h1>${authMode === "signup" ? "Create your account" : "Welcome back"}</h1></div>
     <p class="muted">Your GLP-1 pen tracker: injections, progress, pen guides, a forum and an AI assistant.</p>
     ${note()}
@@ -270,6 +278,8 @@ document.addEventListener("click", e => {
   if (b.dataset.report) return act(async () => { await store.reportPost(b.dataset.report); notice = "Thanks. That post has been reported and will be reviewed."; });
   if (b.dataset.block) return act(async () => { await store.block(b.dataset.block, b.dataset.name); notice = `You won't see posts from ${b.dataset.name} any more. You can undo this on the More tab.`; });
   if (b.dataset.unblock) return act(() => store.unblock(b.dataset.unblock));
+  if (b.id === "verifyDone" || b.id === "verifyBack") { if (b.id === "verifyBack") authMode = "signup"; verify = null; sent = false; return render(); }
+  if (b.id === "verifyResend") return act(async () => { await store.resendVerify(verify); sent = true; });
   if (b.id === "delAcc") { confirmDelAcc = true; return render(); }
   if (b.id === "delAccNo") { confirmDelAcc = false; return render(); }
   if (b.id === "delAccYes") return act(async () => { await store.deleteAccount(); confirmDelAcc = false; chat = []; location.hash = ""; notice = "Your account has been deleted."; });
@@ -280,7 +290,10 @@ document.addEventListener("submit", e => {
   e.preventDefault();
   if (e.target.id === "authForm") {
     const email = $("email").value.trim(), pw = $("password").value;
-    return act(() => authMode === "signup" ? store.signUp(email, pw, $("uname").value.trim()) : store.signIn(email, pw));
+    return act(async () => {
+      const r = await (authMode === "signup" ? store.signUp(email, pw, $("uname").value.trim()) : store.signIn(email, pw));
+      if (r && r.verify) { verify = email; sent = false; authMode = "signin"; }
+    });
   }
   if (e.target.id === "postForm") {
     const t = $("postText").value.trim(); if (!t) return;

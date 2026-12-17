@@ -43,9 +43,17 @@ async function live(cfg) {
     async signedIn() { return !!(await session()); },
     async signUp(email, password, username) {
       const d = ok(await sb.auth.signUp({ email, password, options: { data: { username } } }));
-      if (!d.session) throw new Error("Check your email to confirm your account, then sign in.");
+      // Supabase returns a user with no identities when the email is already registered, and sends nothing.
+      if (!d.session && d.user && Array.isArray(d.user.identities) && !d.user.identities.length) throw new Error("That email already has an account. Sign in instead.");
+      return { verify: !d.session };
     },
-    async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); },
+    async signIn(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error && (error.code === "email_not_confirmed" || /not confirmed/i.test(error.message || ""))) return { verify: true };
+      if (error) throw new Error(error.message);
+      return {};
+    },
+    async resendVerify(email) { ok(await sb.auth.resend({ type: "signup", email })); },
     async signOut() { await sb.auth.signOut({ scope: "local" }).catch(() => {}); try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {} },
     async profile() {
       const p = ok(await sb.from("profiles").select("*").eq("id", await uid()).single());
@@ -130,7 +138,8 @@ function demo() {
   return {
     demo: true,
     async signedIn() { return !!S.user; },
-    async signUp(email, password, username) { S.user = username; save(); },
+    async signUp(email, password, username) { S.user = username; save(); return {}; },
+    async resendVerify() {},
     async signIn(email) { S.user = S.user || email.split("@")[0]; save(); },
     async signOut() { S.user = null; save(); },
     async profile() { return { id: "me", username: S.user, drug: S.drug, dose: S.dose, subscribed: S.subscribed, is_owner: true, approved: true, assistant: S.assistant_enabled !== false }; },
