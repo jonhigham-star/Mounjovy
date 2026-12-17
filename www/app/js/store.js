@@ -26,6 +26,8 @@ async function live(cfg) {
       body: JSON.stringify(body || {})
     });
     const j = await r.json().catch(() => ({}));
+    // The sign-in has ended (for example, signed out on another device): clear it here and show the sign-in screen.
+    if (r.status === 401) { await sb.auth.signOut({ scope: "local" }).catch(() => {}); location.reload(); throw new Error("Please sign in again."); }
     if (!r.ok) throw new Error(j.error || "Something went wrong. Try again.");
     return j;
   };
@@ -37,7 +39,7 @@ async function live(cfg) {
       if (!d.session) throw new Error("Check your email to confirm your account, then sign in.");
     },
     async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); },
-    async signOut() { await sb.auth.signOut(); },
+    async signOut() { await sb.auth.signOut({ scope: "local" }); },
     async profile() {
       const p = ok(await sb.from("profiles").select("*").eq("id", await uid()).single());
       const { data: flags } = await sb.rpc("app_flags");
@@ -99,7 +101,7 @@ async function live(cfg) {
     async blocks() { return ok(await sb.from("blocks").select("blocked_id,blocked_username").order("created_at", { ascending: false })); },
     async block(id, name) { ok(await sb.from("blocks").upsert({ user_id: await uid(), blocked_id: id, blocked_username: name }, { ignoreDuplicates: true })); },
     async unblock(id) { ok(await sb.from("blocks").delete().eq("user_id", await uid()).eq("blocked_id", id)); },
-    async deleteAccount() { await api("account", { action: "delete" }); await sb.auth.signOut(); },
+    async deleteAccount() { await api("account", { action: "delete" }); await sb.auth.signOut({ scope: "local" }); },
     async ask(question, history) { return (await api("assistant", { question, history })).answer; },
     async subscribe() { const { url } = await api("checkout", { origin: location.origin }); location.href = url; },
     async unsubscribe() { const { url } = await api("checkout", { origin: location.origin, portal: true }); location.href = url; },
