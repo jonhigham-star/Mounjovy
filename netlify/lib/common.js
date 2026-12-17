@@ -43,4 +43,8 @@ async function claude(system, messages, max_tokens = 500) {
   return (j.content || []).filter(c => c.type === "text").map(c => c.text).join("").trim();
 }
 
-module.exports = { env, json, preflight, getUser, db, getProfile, claude };
+// Paid members always have access; while the launch switch is on, every approved member does.
+const getSettings = async () => (await db("settings?id=eq.1&select=*"))[0] || {};
+const hasAccess = async profile => !!profile && profile.approved && (profile.subscribed || !!(await getSettings()).free_access);
+
+module.exports = { env, json, preflight, getUser, db, getProfile, claude, getSettings, hasAccess };

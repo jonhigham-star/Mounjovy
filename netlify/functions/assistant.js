@@ -1,5 +1,5 @@
 // Mounjovy AI assistant. Subscribers only. Answers from the official leaflet text only.
-const { json, preflight, getUser, getProfile, claude } = require("../lib/common.js");
+const { json, preflight, getUser, getProfile, claude, hasAccess } = require("../lib/common.js");
 const LEAFLETS = require("../lib/leaflets.js");
 
 // Checked before the model is called at all. Any match goes straight to a person.
@@ -13,7 +13,7 @@ exports.handler = async event => {
     if (!user) return json(401, { error: "Please sign in again." });
     const profile = await getProfile(user.id);
     if (!profile?.approved) return json(403, { error: "Your account is waiting for approval." });
-    if (!profile.subscribed) return json(402, { error: "The assistant is for subscribers." });
+    if (!(await hasAccess(profile))) return json(402, { error: "The assistant is for subscribers." });
 
     const { question = "", history = [] } = JSON.parse(event.body || "{}");
     const q = String(question).slice(0, 600).trim();

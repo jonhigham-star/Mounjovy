@@ -30,20 +30,36 @@ async function live(cfg) {
     },
     async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); },
     async signOut() { await sb.auth.signOut(); },
-    async profile() { return ok(await sb.from("profiles").select("*").eq("id", await uid()).single()); },
+    async profile() {
+      const p = ok(await sb.from("profiles").select("*").eq("id", await uid()).single());
+      const { data: flags } = await sb.rpc("app_flags");
+      return { ...p, paid: p.subscribed, subscribed: p.subscribed || !!(flags && flags.free_access) };
+    },
     async saveProfile(p) { ok(await sb.from("profiles").update(p).eq("id", await uid())); },
     async logs() { return ok(await sb.from("logs").select("*").order("taken_at", { ascending: false }).limit(20)); },
     async addLog(dose, site) { ok(await sb.from("logs").insert({ user_id: await uid(), dose, site })); },
     async deleteLog(log) { if (log) ok(await sb.from("logs").delete().eq("id", log.id)); },
     async posts(topic) {
-      return ok(await sb.from("posts").select("id,username,drug,body,created_at").eq("topic", topic).eq("status", "ok")
-        .order("created_at", { ascending: false }).limit(100));
+      const [threads, replies] = await Promise.all([
+        sb.from("posts").select("id,username,drug,body,created_at").eq("topic", topic).eq("status", "ok").is("parent_id", null)
+          .order("created_at", { ascending: false }).limit(100),
+        sb.from("posts").select("parent_id").eq("topic", topic).eq("status", "ok").not("parent_id", "is", null).limit(2000)
+      ]);
+      const n = ok(replies).reduce((c, r) => (c[r.parent_id] = (c[r.parent_id] || 0) + 1, c), {});
+      return ok(threads).map(t => ({ ...t, replies: n[t.id] || 0 }));
+    },
+    async thread(id) {
+      const post = ok(await sb.from("posts").select("id,username,drug,topic,body,created_at").eq("id", id).eq("status", "ok").maybeSingle());
+      if (!post) return null;
+      const replies = ok(await sb.from("posts").select("id,username,drug,body,created_at").eq("parent_id", id).eq("status", "ok")
+        .order("created_at", { ascending: true }).limit(500));
+      return { post, replies };
     },
     async topicCounts() {
-      const rows = ok(await sb.from("posts").select("topic").eq("status", "ok").limit(1000));
+      const rows = ok(await sb.from("posts").select("topic").eq("status", "ok").is("parent_id", null).limit(1000));
       return rows.reduce((c, r) => (c[r.topic] = (c[r.topic] || 0) + 1, c), {});
     },
-    async addPost(body, topic) { return api("moderate", { body, topic }); },
+    async addPost(body, topic, parentId) { return api("moderate", { body, topic, parent_id: parentId ?? null }); },
     async flagged() {
       return ok(await sb.from("posts").select("*").in("status", ["hold", "flag"]).order("created_at", { ascending: false }));
     },
@@ -85,7 +101,7 @@ function demo() {
         else if (b.id === "me" && "subscribed" in b) S.subscribed = b.subscribed;
       }
       if (b.action === "post") { const p = S.posts.find(p => String(p.id) === String(b.id)); if (p) p.status = b.status; }
-      if (b.action === "setting") S.require_approval = b.require_approval;
+      if (b.action === "setting") { if ("require_approval" in b) S.require_approval = b.require_approval; if ("free_access" in b) S.free_access = b.free_access; }
       if (b.action === "video") {
         S.videos = (S.videos || []).filter(v => !(v.drug === b.drug && v.dose === b.dose));
         if (b.youtube) S.videos.push({ drug: b.drug, dose: b.dose, youtube: b.youtube });
@@ -96,7 +112,8 @@ function demo() {
         posts: S.posts.filter(p => p.status === "hold" || p.status === "flag").map(p => ({ ...p, created_at: p.created_at || null })),
         recent: S.posts.filter(p => p.status === "ok").map(p => ({ ...p, topic: p.topic || "general" })),
         videos: S.videos || [],
-        require_approval: !!S.require_approval
+        require_approval: !!S.require_approval,
+        free_access: S.free_access !== false
       };
     },
     async videos() { return S.videos || []; },
@@ -104,11 +121,18 @@ function demo() {
     async logs() { return S.logs; },
     async addLog(dose, site) { S.logs.unshift({ taken_at: new Date().toISOString(), dose, site }); save(); },
     async deleteLog(log) { if (log) { S.logs = S.logs.filter(l => l.taken_at !== log.taken_at); save(); } },
-    async posts(topic) { return S.posts.filter(p => p.status === "ok" && (p.topic || "general") === topic); },
-    async topicCounts() { return S.posts.filter(p => p.status === "ok").reduce((c, p) => { const t = p.topic || "general"; c[t] = (c[t] || 0) + 1; return c; }, {}); },
-    async addPost(body, topic) {
+    async posts(topic) {
+      const okPosts = S.posts.filter(p => p.status === "ok");
+      return okPosts.filter(p => !p.parent_id && (p.topic || "general") === topic).map(t => ({ ...t, replies: okPosts.filter(r => r.parent_id === t.id).length }));
+    },
+    async thread(id) {
+      const post = S.posts.find(p => String(p.id) === String(id) && p.status === "ok");
+      return post ? { post: { ...post, topic: post.topic || "general" }, replies: S.posts.filter(r => r.parent_id === post.id && r.status === "ok").reverse() } : null;
+    },
+    async topicCounts() { return S.posts.filter(p => p.status === "ok" && !p.parent_id).reduce((c, p) => { const t = p.topic || "general"; c[t] = (c[t] || 0) + 1; return c; }, {}); },
+    async addPost(body, topic, parentId) {
       const risky = /\b(sell|selling|buy|reta|retatrutide|double|dm me)\b/i.test(body);
-      S.posts.unshift({ id: Date.now(), username: S.user, drug: S.drug, topic, body, created_at: new Date().toISOString(), status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
+      S.posts.unshift({ id: Date.now(), username: S.user, drug: S.drug, topic, parent_id: parentId ?? null, body, created_at: new Date().toISOString(), status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
       save(); return { status: risky ? "hold" : "ok" };
     },
     async flagged() { return S.posts.filter(p => p.status === "hold" || p.status === "flag"); },

@@ -128,3 +128,8 @@ button.topic{display:flex;align-items:center;gap:14px;width:100%;text-align:left
 .topic-ic{flex:none;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font:700 17px var(--display);color:var(--accent-ink);background:linear-gradient(135deg,var(--accent),var(--accent-2))}
 .topic-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-weight:400}
 .topic-tx strong{font:600 16px var(--display)}
+button.thread{align-items:flex-start}
+.thread .excerpt{font-size:15.5px;line-height:1.4;color:var(--ink)}
+.thread .pill{white-space:nowrap;margin-top:2px}
+.post-main{border-left:4px solid var(--accent)}
+.reply{margin-left:18px}

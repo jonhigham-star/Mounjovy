@@ -1,6 +1,6 @@
 // Forum posting. Every post is checked by AI before it is saved.
 // ok = shown, hold = hidden until the owner approves, flag = hidden and marked serious.
-const { env, json, preflight, getUser, getProfile, db, claude } = require("../lib/common.js");
+const { env, json, preflight, getUser, getProfile, db, claude, hasAccess } = require("../lib/common.js");
 const TOPIC_IDS = require("../lib/topics.js");
 
 const SYSTEM = `You moderate a peer-support forum for adults on prescribed weight loss injections. Classify one post.
@@ -33,12 +33,19 @@ exports.handler = async event => {
     if (!user) return json(401, { error: "Please sign in again." });
     const profile = await getProfile(user.id);
     if (!profile?.approved) return json(403, { error: "Your account is waiting for approval." });
-    if (!profile.subscribed) return json(402, { error: "The forum is for subscribers." });
+    if (!(await hasAccess(profile))) return json(402, { error: "The forum is for subscribers." });
     if (!profile.drug) return json(400, { error: "Choose your medicine first." });
 
     const input = JSON.parse(event.body || "{}");
     const body = String(input.body || "").trim().slice(0, 1000);
-    const topic = TOPIC_IDS.includes(input.topic) ? input.topic : "general";
+    let topic = TOPIC_IDS.includes(input.topic) ? input.topic : "general";
+    // A reply goes inside an existing, visible, top-level post and takes that post's topic.
+    let parent_id = null;
+    if (input.parent_id != null) {
+      const parent = (await db(`posts?id=eq.${encodeURIComponent(input.parent_id)}&status=eq.ok&parent_id=is.null&select=id,topic`))[0];
+      if (!parent) return json(404, { error: "That post is no longer available." });
+      parent_id = parent.id; topic = parent.topic;
+    }
     if (!body) return json(400, { error: "Write something first." });
 
     // If the check fails for any reason, hold the post rather than show it.
@@ -49,7 +56,7 @@ exports.handler = async event => {
       if (["ok", "hold", "flag"].includes(v.status)) verdict = { status: v.status, reason: String(v.reason || "").slice(0, 120) };
     } catch (e) { console.error(e); }
 
-    const post = { user_id: user.id, username: profile.username, drug: profile.drug, topic, body, status: verdict.status, reason: verdict.reason };
+    const post = { user_id: user.id, username: profile.username, drug: profile.drug, topic, parent_id, body, status: verdict.status, reason: verdict.reason };
     await db("posts", { method: "POST", body: JSON.stringify(post) });
     if (verdict.status !== "ok") await notifyOwner(post);
     return json(200, { status: verdict.status });

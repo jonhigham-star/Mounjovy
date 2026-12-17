@@ -26,18 +26,19 @@ exports.handler = async event => {
     if (b.action === "overview") {
       const [members, posts, settings, mail, videos, recent] = await Promise.all([
         db("profiles?select=id,username,drug,dose,subscribed,approved,is_owner,created_at&order=created_at.desc&limit=500"),
-        db("posts?status=in.(hold,flag)&select=id,username,drug,topic,body,status,reason,created_at&order=created_at.desc&limit=200"),
-        db("settings?id=eq.1&select=require_approval"),
+        db("posts?status=in.(hold,flag)&select=id,username,drug,topic,parent_id,body,status,reason,created_at&order=created_at.desc&limit=200"),
+        db("settings?id=eq.1&select=*"),
         emails(),
         db("videos?select=drug,dose,youtube"),
-        db("posts?status=eq.ok&select=id,username,drug,topic,body,created_at&order=created_at.desc&limit=50")
+        db("posts?status=eq.ok&select=id,username,drug,topic,parent_id,body,created_at&order=created_at.desc&limit=50")
       ]);
       return json(200, {
         members: members.map(m => ({ ...m, email: mail[m.id] || "" })),
         posts,
         recent,
         videos,
-        require_approval: !!settings[0]?.require_approval
+        require_approval: !!settings[0]?.require_approval,
+        free_access: settings[0]?.free_access !== false
       });
     }
     if (b.action === "member") {
@@ -64,7 +65,11 @@ exports.handler = async event => {
       return json(200, { ok: true });
     }
     if (b.action === "setting") {
-      await patch("settings?id=eq.1", { require_approval: !!b.require_approval });
+      const body = {};
+      if (typeof b.require_approval === "boolean") body.require_approval = b.require_approval;
+      if (typeof b.free_access === "boolean") body.free_access = b.free_access;
+      if (!Object.keys(body).length) return json(400, { error: "Nothing to change." });
+      await patch("settings?id=eq.1", body);
       return json(200, { ok: true });
     }
     return json(400, { error: "Unknown action." });

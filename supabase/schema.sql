@@ -91,3 +91,14 @@ grant update (status) on public.posts to authenticated;
 
 -- After you have signed up in the app, make yourself the owner (swap in your username):
 -- update public.profiles set is_owner = true, subscribed = true, approved = true where username = 'your_username';
+
+-- Forum threads: a post with a parent_id is a reply inside that post.
+alter table public.posts add column parent_id bigint references public.posts(id) on delete cascade;
+create index posts_thread on public.posts (parent_id, created_at);
+
+-- Launch switch: while free_access is on, the forum and assistant are open to every approved member.
+alter table public.settings add column free_access boolean not null default true;
+create or replace function public.is_subscribed() returns boolean language sql stable security definer set search_path = public as
+  $$ select coalesce((select (subscribed or (select free_access from settings where id = 1)) and approved from profiles where id = auth.uid()), false) $$;
+create function public.app_flags() returns json language sql stable security definer set search_path = public as
+  $$ select json_build_object('free_access', (select free_access from settings where id = 1)) $$;

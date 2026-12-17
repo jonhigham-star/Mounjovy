@@ -7,8 +7,8 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const fmt = d => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
-let D = { logs: [], posts: [], flagged: [], videos: [], counts: {} };
-let topic = null;
+let D = { logs: [], posts: [], flagged: [], videos: [], counts: {}, thread: null };
+let topic = null, postId = null;
 
 const hero = (drug, dose, last, site, pop) => {
   const since = last ? Math.floor((Date.now() - last) / 864e5) : 0, left = last ? Math.max(0, 7 - since) : null;
@@ -77,13 +77,27 @@ const V = {
 
   forum: () => {
     if (!P.subscribed) return `<h1>Forum</h1>${note()}` + paywall("The forum");
+    const who = p => `<div class="row between"><p class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</p>${p.drug ? `<span class="pill">${esc(p.drug)}</span>` : ""}</div>`;
+    // Level 3: one post with its replies.
+    if (postId) {
+      const th = D.thread, t = th && TOPICS.find(t => t.id === th.post.topic);
+      if (!th) return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>Post not found</h1></div><p class="muted">This post may have been removed.</p>`;
+      return `<div><button class="linkbtn" data-go="forum-${th.post.topic}">‹ ${t ? t.name : "Back"}</button></div>${note()}
+        <div class="panel post-main">${who(th.post)}<p>${esc(th.post.body)}</p></div>
+        <h2>${th.replies.length} ${th.replies.length === 1 ? "reply" : "replies"}</h2>
+        ${th.replies.map(r => `<div class="panel reply">${who(r)}<p>${esc(r.body)}</p></div>`).join("") || `<p class="muted">No replies yet. Be the first.</p>`}
+        <form class="panel" id="replyForm"><label for="replyText">Your reply</label><textarea id="replyText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea><button class="primary">Reply</button>
+          <p class="small muted">Every reply is checked before it shows.</p></form>`;
+    }
     const t = TOPICS.find(t => t.id === topic);
+    // Level 1: the topics.
     if (!t) return `<h1>Forum</h1><p class="muted">Pick a topic to read and post.</p>${note()}
       ${TOPICS.map(t => `<button class="topic" data-go="forum-${t.id}"><span class="topic-ic" aria-hidden="true">${t.name[0]}</span><span class="topic-tx"><strong>${t.name}</strong><span class="small muted">${t.about}</span></span><span class="pill">${D.counts[t.id] || 0}</span></button>`).join("")}`;
+    // Level 2: the posts in one topic.
     return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}
-      <form class="panel" id="postForm"><label for="postText">Post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea><button class="primary">Post</button>
-        <p class="small muted">Every post is checked before it shows.</p></form>
-      ${D.posts.map(p => `<div class="panel"><div class="row between"><p class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</p>${p.drug ? `<span class="pill">${esc(p.drug)}</span>` : ""}</div><p>${esc(p.body)}</p></div>`).join("") || `<p class="muted">No posts in this topic yet. Be the first.</p>`}`;
+      ${D.posts.map(p => `<button class="topic thread" data-go="post-${esc(p.id)}"><span class="topic-tx"><span class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</span><span class="excerpt">${esc(p.body.length > 140 ? p.body.slice(0, 140) + "…" : p.body)}</span></span><span class="pill">${p.replies} ${p.replies === 1 ? "reply" : "replies"}</span></button>`).join("") || `<p class="muted">No posts in this topic yet. Start the first one below.</p>`}
+      <form class="panel" id="postForm"><label for="postText">Start a new post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea><button class="primary">Post</button>
+        <p class="small muted">Every post is checked before it shows.</p></form>`;
   },
 
   assistant: () => !P.subscribed ? `<h1>Mounjovy AI assistant</h1>${note()}` + paywall("The assistant") : `<h1>Mounjovy AI assistant</h1>
@@ -103,14 +117,15 @@ const V = {
     <div class="panel"><div class="row between"><h2>Owner view: flagged posts</h2><span class="pill">${D.flagged.length} waiting</span></div>
       ${D.flagged.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Flagged")}</strong> · ${esc(p.username)}<br>${esc(p.body)}
         <div class="row" style="margin-top:8px"><button class="small" data-mod="ok" data-id="${esc(p.id)}">Approve</button><button class="small" data-mod="removed" data-id="${esc(p.id)}">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting.</p>`}</div>` : ""}
-    <div class="panel"><p class="small">Signed in as <strong>${esc(P.username)}</strong> · Subscription: <strong>${P.subscribed ? "active" : "none"}</strong></p>
-      <div class="row">${P.subscribed ? `<button id="unsub">Manage subscription</button>` : ""}<button id="signOut">Sign out</button></div></div>`
+    <div class="panel"><p class="small">Signed in as <strong>${esc(P.username)}</strong> · Subscription: <strong>${(P.paid ?? P.subscribed) ? "active" : "none"}</strong></p>
+      <div class="row">${(P.paid ?? P.subscribed) ? `<button id="unsub">Manage subscription</button>` : ""}<button id="signOut">Sign out</button></div></div>`
 };
 
 async function render() {
   const h = (location.hash || "").slice(1);
   topic = h.startsWith("forum-") ? h.slice(6) : null;
-  let r = h.startsWith("forum") ? "forum" : h;
+  postId = h.startsWith("post-") ? h.slice(5) : null;
+  let r = h.startsWith("forum") || postId ? "forum" : h;
   try {
     if (!(await store.signedIn())) { P = null; r = "welcome"; }
     else {
@@ -119,11 +134,11 @@ async function render() {
       else if (!P.drug || !P.dose || r === "setup") r = "setup"; else if (!V[r] || r === "welcome" || r === "pending") r = "home";
       if (r === "home") D.logs = await store.logs();
       if (r === "guides") D.videos = await store.videos().catch(() => []);
-      if (r === "forum" && P.subscribed) { if (topic) D.posts = await store.posts(topic); else D.counts = await store.topicCounts(); }
+      if (r === "forum" && P.subscribed) { if (postId) D.thread = await store.thread(postId); else if (topic) D.posts = await store.posts(topic); else D.counts = await store.topicCounts(); }
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
     }
   } catch (e) { notice = e.message; if (!P) r = "welcome"; }
-  $("view").classList.toggle("enter", r + (topic || "") !== lastR); lastR = r + (topic || "");
+  const key = r + (topic || "") + (postId || ""); $("view").classList.toggle("enter", key !== lastR); lastR = key;
   $("view").innerHTML = V[r]();
   justLogged = false;
   $("tabs").hidden = r === "welcome" || r === "setup" || r === "pending";
@@ -170,6 +185,10 @@ document.addEventListener("submit", e => {
   if (e.target.id === "postForm") {
     const t = $("postText").value.trim(); if (!t) return;
     return act(async () => { const r = await store.addPost(t, topic || "general"); if (r.status !== "ok") notice = "Thanks. Your post is being reviewed before it appears."; });
+  }
+  if (e.target.id === "replyForm") {
+    const t = $("replyText").value.trim(); if (!t || !D.thread) return;
+    return act(async () => { const r = await store.addPost(t, D.thread.post.topic, D.thread.post.id); if (r.status !== "ok") notice = "Thanks. Your reply is being reviewed before it appears."; });
   }
   if (e.target.id === "askForm") { const q = $("askText").value.trim(); if (q) ask(q); }
 });
