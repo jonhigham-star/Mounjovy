@@ -27,7 +27,14 @@ async function live(cfg) {
     });
     const j = await r.json().catch(() => ({}));
     // The sign-in has ended (for example, signed out on another device): clear it here and show the sign-in screen.
-    if (r.status === 401) { await sb.auth.signOut({ scope: "local" }).catch(() => {}); location.reload(); throw new Error("Please sign in again."); }
+    // Supabase can refuse to sign out a session it no longer knows, so the saved sign-in is also removed directly.
+    if (r.status === 401 && s) {
+      await sb.auth.signOut({ scope: "local" }).catch(() => {});
+      let cleared = true;
+      try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { cleared = false; }
+      if (cleared) location.reload();
+      throw new Error("Please sign in again.");
+    }
     if (!r.ok) throw new Error(j.error || "Something went wrong. Try again.");
     return j;
   };
@@ -39,7 +46,7 @@ async function live(cfg) {
       if (!d.session) throw new Error("Check your email to confirm your account, then sign in.");
     },
     async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); },
-    async signOut() { await sb.auth.signOut({ scope: "local" }); },
+    async signOut() { await sb.auth.signOut({ scope: "local" }).catch(() => {}); try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {} },
     async profile() {
       const p = ok(await sb.from("profiles").select("*").eq("id", await uid()).single());
       const { data: flags } = await sb.rpc("app_flags");
