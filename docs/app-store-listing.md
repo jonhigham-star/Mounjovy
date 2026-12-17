@@ -30,7 +30,7 @@ TALK
 - A members' forum with topics from your first week to maintenance
 - Every post is checked before it appears, and you can report or block at any time
 
-Mounjovy gives general information only. It is not a medical service and does not replace your prescriber, pharmacist or patient leaflet. For adults aged 18 or over using a medicine prescribed for them. Mounjovy is independent and is not affiliated with any medicine manufacturer.
+Mounjovy gives general information only. It is not a medical service and does not replace your prescriber, pharmacist or patient leaflet. For adults aged 18 or over using a medicine prescribed for them. Mounjovy is independent and is not affiliated with any medicine manufacturer. Mounjaro® is a registered trade mark of Eli Lilly and Company. Wegovy® is a registered trade mark of Novo Nordisk A/S.
 
 ## Keywords (100 characters max)
 injection tracker,pen tracker,weight loss,GLP-1,dose log,side effects,weight chart,progress

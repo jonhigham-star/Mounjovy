@@ -13,6 +13,7 @@ let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], con
 let D = { logs: [], checkins: [], posts: [], flagged: [], videos: [], counts: {}, thread: null, blocks: [] };
 let topic = null, postId = null, confirmDelAcc = false;
 const SITE = CONFIG.API_BASE || "";
+const TM = "Mounjaro® is a registered trade mark of Eli Lilly and Company. Wegovy® is a registered trade mark of Novo Nordisk A/S. Mounjovy is independent and is not affiliated with, endorsed by or sponsored by either company.";
 const legal = `<a href="${SITE}/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="${SITE}/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>`;
 let intro = true, slideTimer = null, logging = false, siteSel = null, chartPts = [], chartI = -1, shareUrl = "";
 
@@ -182,6 +183,7 @@ const V = {
     <div class="panel"><p class="small">Signed in as <strong>${esc(P.username)}</strong> · Subscription: <strong>${(P.paid ?? P.subscribed) ? "active" : "none"}</strong></p>
       <div class="row">${(P.paid ?? P.subscribed) ? `<button id="unsub">Manage subscription</button>` : ""}<button id="signOut">Sign out</button></div></div>
     ${D.blocks.length ? `<div class="panel"><h2>Blocked members</h2><ul class="plain">${D.blocks.map(b => `<li><span>${esc(b.blocked_username)}</span><button class="small" data-unblock="${esc(b.blocked_id)}">Unblock</button></li>`).join("")}</ul></div>` : ""}
+    <div class="panel"><h2>About</h2><p class="small">Mounjaro® is a registered trade mark of Eli Lilly and Company. Wegovy® is a registered trade mark of Novo Nordisk A/S. Mounjovy is independent and is not affiliated with, endorsed by or sponsored by either company.</p></div>
     <div class="panel"><h2>Your data</h2><p class="small">Read the ${legal}.</p>
       ${confirmDelAcc ? `<div class="note crit">This permanently deletes your account, injection log, check-ins and forum posts. It cannot be undone.</div>
         <div class="row"><button id="delAccYes">Yes, delete everything</button><button id="delAccNo" class="primary">Keep my account</button></div>`
