@@ -1,5 +1,5 @@
 {
   "appId": "com.mounjovy.app",
   "appName": "Mounjovy",
-  "webDir": "www"
+  "webDir": "www/app"
 }
