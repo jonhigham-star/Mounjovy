@@ -10,8 +10,10 @@ const fmtS = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", mont
 const localDate = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
 let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
-let D = { logs: [], checkins: [], posts: [], flagged: [], videos: [], counts: {}, thread: null };
-let topic = null, postId = null;
+let D = { logs: [], checkins: [], posts: [], flagged: [], videos: [], counts: {}, thread: null, blocks: [] };
+let topic = null, postId = null, confirmDelAcc = false;
+const SITE = CONFIG.API_BASE || "";
+const legal = `<a href="${SITE}/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="${SITE}/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>`;
 let intro = true, slideTimer = null, logging = false, siteSel = null, chartPts = [], chartI = -1, shareUrl = "";
 
 // Drawings for the slides shown before sign-in.
@@ -61,7 +63,8 @@ const V = {
     <form class="panel" id="authForm">
       <label for="email">Email address</label><input id="email" type="email" required autocomplete="email" placeholder="you@example.com">
       <label for="password">Password</label><input id="password" type="password" required minlength="8" autocomplete="${authMode === "signup" ? "new-password" : "current-password"}" placeholder="At least 8 characters">
-      ${authMode === "signup" ? `<label for="uname">Choose a username</label><input id="uname" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" placeholder="Letters, numbers and _ only">` : ""}
+      ${authMode === "signup" ? `<label for="uname">Choose a username</label><input id="uname" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" placeholder="Letters, numbers and _ only">
+      <label class="check" for="agree"><input type="checkbox" id="agree" required><span>I'm 18 or over and I agree to the ${legal}, including Mounjovy storing the health information I enter.</span></label>` : ""}
       <button class="primary block">${authMode === "signup" ? "Create account" : "Sign in"}</button>
       <button type="button" class="linkbtn" id="authToggle">${authMode === "signup" ? "I already have an account" : "Create a new account"}</button>
     </form>
@@ -135,14 +138,16 @@ const V = {
   forum: () => {
     if (!P.subscribed) return `<h1>Forum</h1>${note()}` + paywall("The forum");
     const who = p => `<div class="row between"><p class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</p>${p.drug ? `<span class="pill">${esc(p.drug)}</span>` : ""}</div>`;
+    const acts = p => p.user_id && p.user_id !== P.id ? `<div class="row postacts"><button class="linkbtn" data-report="${esc(p.id)}">Report</button><button class="linkbtn" data-block="${esc(p.user_id)}" data-name="${esc(p.username)}">Block ${esc(p.username)}</button></div>` : "";
+    const hidden = new Set(D.blocks.map(b => b.blocked_id)), seen = p => !hidden.has(p.user_id);
     // Level 3: one post with its replies.
     if (postId) {
       const th = D.thread, t = th && TOPICS.find(t => t.id === th.post.topic);
-      if (!th) return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>Post not found</h1></div><p class="muted">This post may have been removed.</p>`;
+      if (!th || !seen(th.post)) return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>Post not found</h1></div><p class="muted">This post may have been removed.</p>`;
       return `<div><button class="linkbtn" data-go="forum-${th.post.topic}">‹ ${t ? t.name : "Back"}</button></div>${note()}
-        <div class="panel post-main">${who(th.post)}<p>${esc(th.post.body)}</p></div>
+        <div class="panel post-main">${who(th.post)}<p>${esc(th.post.body)}</p>${acts(th.post)}</div>
         <h2>${th.replies.length} ${th.replies.length === 1 ? "reply" : "replies"}</h2>
-        ${th.replies.map(r => `<div class="panel reply">${who(r)}<p>${esc(r.body)}</p></div>`).join("") || `<p class="muted">No replies yet. Be the first.</p>`}
+        ${th.replies.filter(seen).map(r => `<div class="panel reply">${who(r)}<p>${esc(r.body)}</p>${acts(r)}</div>`).join("") || `<p class="muted">No replies yet. Be the first.</p>`}
         <form class="panel" id="replyForm"><label for="replyText">Your reply</label><textarea id="replyText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea><button class="primary">Reply</button>
           <p class="small muted">Every reply is checked before it shows.</p></form>`;
     }
@@ -152,7 +157,7 @@ const V = {
       ${TOPICS.map(t => `<button class="topic" data-go="forum-${t.id}"><span class="topic-ic" aria-hidden="true">${t.name[0]}</span><span class="topic-tx"><strong>${t.name}</strong><span class="small muted">${t.about}</span></span><span class="pill">${D.counts[t.id] || 0}</span></button>`).join("")}`;
     // Level 2: the posts in one topic.
     return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}
-      ${D.posts.map(p => `<button class="topic thread" data-go="post-${esc(p.id)}"><span class="topic-tx"><span class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</span><span class="excerpt">${esc(p.body.length > 140 ? p.body.slice(0, 140) + "…" : p.body)}</span></span><span class="pill">${p.replies} ${p.replies === 1 ? "reply" : "replies"}</span></button>`).join("") || `<p class="muted">No posts in this topic yet. Start the first one below.</p>`}
+      ${D.posts.filter(seen).map(p => `<button class="topic thread" data-go="post-${esc(p.id)}"><span class="topic-tx"><span class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</span><span class="excerpt">${esc(p.body.length > 140 ? p.body.slice(0, 140) + "…" : p.body)}</span></span><span class="pill">${p.replies} ${p.replies === 1 ? "reply" : "replies"}</span></button>`).join("") || `<p class="muted">No posts in this topic yet. Start the first one below.</p>`}
       <form class="panel" id="postForm"><label for="postText">Start a new post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea><button class="primary">Post</button>
         <p class="small muted">Every post is checked before it shows.</p></form>`;
   },
@@ -175,7 +180,12 @@ const V = {
       ${D.flagged.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Flagged")}</strong> · ${esc(p.username)}<br>${esc(p.body)}
         <div class="row" style="margin-top:8px"><button class="small" data-mod="ok" data-id="${esc(p.id)}">Approve</button><button class="small" data-mod="removed" data-id="${esc(p.id)}">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting.</p>`}</div>` : ""}
     <div class="panel"><p class="small">Signed in as <strong>${esc(P.username)}</strong> · Subscription: <strong>${(P.paid ?? P.subscribed) ? "active" : "none"}</strong></p>
-      <div class="row">${(P.paid ?? P.subscribed) ? `<button id="unsub">Manage subscription</button>` : ""}<button id="signOut">Sign out</button></div></div>`
+      <div class="row">${(P.paid ?? P.subscribed) ? `<button id="unsub">Manage subscription</button>` : ""}<button id="signOut">Sign out</button></div></div>
+    ${D.blocks.length ? `<div class="panel"><h2>Blocked members</h2><ul class="plain">${D.blocks.map(b => `<li><span>${esc(b.blocked_username)}</span><button class="small" data-unblock="${esc(b.blocked_id)}">Unblock</button></li>`).join("")}</ul></div>` : ""}
+    <div class="panel"><h2>Your data</h2><p class="small">Read the ${legal}.</p>
+      ${confirmDelAcc ? `<div class="note crit">This permanently deletes your account, injection log, check-ins and forum posts. It cannot be undone.</div>
+        <div class="row"><button id="delAccYes">Yes, delete everything</button><button id="delAccNo" class="primary">Keep my account</button></div>`
+        : `<button id="delAcc">Delete my account</button>`}</div>`
 };
 
 async function render() {
@@ -189,6 +199,8 @@ async function render() {
       P = await store.profile();
       if (P.approved === false) r = "pending";
       else if (!P.drug || !P.dose || r === "setup") r = "setup"; else if (!V[r] || r === "welcome" || r === "pending") r = "home";
+      if (r === "assistant" && P.assistant === false) r = "home";
+      if (r === "forum" || r === "more") D.blocks = await store.blocks().catch(() => []);
       if (r === "home" || r === "progress") [D.logs, D.checkins] = await Promise.all([store.logs(), store.checkins()]);
       if (r === "guides") D.videos = await store.videos().catch(() => []);
       if (r === "forum" && P.subscribed) { if (postId) D.thread = await store.thread(postId); else if (topic) D.posts = await store.posts(topic); else D.counts = await store.topicCounts(); }
@@ -206,6 +218,7 @@ async function render() {
     el.scrollTo({ left: (i + 1) % SLIDES.length * step, behavior: "smooth" });
   }, 4500);
   $("tabs").hidden = r === "welcome" || r === "setup" || r === "pending";
+  const ab = document.querySelector('nav [data-go="assistant"]'); if (ab) ab.hidden = !!P && P.assistant === false;
   document.querySelectorAll("nav button").forEach(b => b.dataset.go === (r === "progress" ? "home" : r) ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   notice = "";
 }
@@ -250,6 +263,12 @@ document.addEventListener("click", e => {
   if (b.id === "logBtn") { logging = true; siteSel = rotation(D.logs, SITES).next; return render(); }
   if (b.id === "subBtn") return act(() => store.subscribe());
   if (b.id === "unsub") return act(() => store.unsubscribe());
+  if (b.dataset.report) return act(async () => { await store.reportPost(b.dataset.report); notice = "Thanks. That post has been reported and will be reviewed."; });
+  if (b.dataset.block) return act(async () => { await store.block(b.dataset.block, b.dataset.name); notice = `You won't see posts from ${b.dataset.name} any more. You can undo this on the More tab.`; });
+  if (b.dataset.unblock) return act(() => store.unblock(b.dataset.unblock));
+  if (b.id === "delAcc") { confirmDelAcc = true; return render(); }
+  if (b.id === "delAccNo") { confirmDelAcc = false; return render(); }
+  if (b.id === "delAccYes") return act(async () => { await store.deleteAccount(); confirmDelAcc = false; chat = []; location.hash = ""; notice = "Your account has been deleted."; });
   if (b.id === "signOut") return act(async () => { await store.signOut(); chat = []; location.hash = ""; });
 });
 

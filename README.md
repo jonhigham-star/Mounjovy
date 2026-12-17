@@ -15,6 +15,8 @@ Companion app for people on weekly weight loss injection pens: injection tracker
 | `netlify/lib/leaflets.js` | Official leaflet text the assistant answers from. |
 | `www/app/js/progress.js` | Progress tracking: weight chart, units, side-effect and injection-site summaries, share picture. |
 | `supabase/schema.sql` | Database tables and access rules. |
+| `www/privacy.html`, `www/terms.html` | Draft privacy policy and terms. Need company details and legal review. |
+| `docs/app-store-listing.md` | Draft text for the App Store listing. |
 | `supabase/add-progress.sql` | One-off addition for a database created before progress tracking. |
 | `capacitor.config.json` | Wrapper settings for the iPhone and Android builds. |
 

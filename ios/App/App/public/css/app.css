@@ -195,3 +195,11 @@ ul.log .fxs{text-align:left}
 .shareimg{width:100%;border-radius:18px;display:block}
 a.btn{font:600 15px var(--body);border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:12px 16px;text-decoration:none}
 input[type="date"]{min-height:50px;-webkit-appearance:none;appearance:none}
+
+/* Safety and consent */
+[hidden]{display:none!important}
+nav div{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+input[type=checkbox]{width:20px;height:20px;padding:0;flex:none;accent-color:var(--accent)}
+label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:13.5px;line-height:1.4}
+.postacts{gap:16px;margin-top:2px}
+.postacts .linkbtn{font-size:13px;color:var(--muted)}

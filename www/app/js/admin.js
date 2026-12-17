@@ -31,6 +31,8 @@ const dash = () => {
     <p class="small muted">Off: people can use the app as soon as they sign up. On: they wait until you approve them below. You can suspend anyone at any time either way.</p></div>
   <div class="panel"><label class="switch" for="freeAccess"><input type="checkbox" id="freeAccess" ${O.free_access ? "checked" : ""}> Launch period: forum and assistant free for every member</label>
     <p class="small muted">On: every approved member can use the forum and assistant without paying. Turn it off when you want the £9.99 subscription to apply.</p></div>
+  <div class="panel"><label class="switch" for="asstOn"><input type="checkbox" id="asstOn" ${O.assistant_enabled ? "checked" : ""}> Show the AI assistant tab in the app</label>
+    <p class="small muted">Leave this off until the Anthropic key and the official leaflet text are in place. While it is off, members don't see the assistant at all.</p></div>
   <div class="panel"><h2>Posts to review</h2>
     ${O.posts.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Held")}</strong> · ${esc(p.username)} · ${esc(tname(p.topic))}${p.parent_id ? " · reply" : ""} · ${day(p.created_at)}<br>${esc(p.body)}
       <div class="row" style="margin-top:8px"><button data-post="${esc(p.id)}" data-status="ok">Approve</button><button data-post="${esc(p.id)}" data-status="removed">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting. Posts the AI check holds or flags appear here.</p>`}</div>
@@ -84,6 +86,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   if (e.target.id === "reqApproval") act(() => store.admin({ action: "setting", require_approval: e.target.checked }));
+  if (e.target.id === "asstOn") act(() => store.admin({ action: "setting", assistant_enabled: e.target.checked }));
   if (e.target.id === "freeAccess") act(() => store.admin({ action: "setting", free_access: e.target.checked }));
 });
 document.addEventListener("submit", e => {

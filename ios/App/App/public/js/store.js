@@ -41,7 +41,7 @@ async function live(cfg) {
     async profile() {
       const p = ok(await sb.from("profiles").select("*").eq("id", await uid()).single());
       const { data: flags } = await sb.rpc("app_flags");
-      return { ...p, paid: p.subscribed, subscribed: p.subscribed || !!(flags && flags.free_access) };
+      return { ...p, paid: p.subscribed, subscribed: p.subscribed || !!(flags && flags.free_access), assistant: !!(flags && flags.assistant_enabled) };
     },
     async saveProfile(p) { ok(await sb.from("profiles").update(p).eq("id", await uid())); },
     async logs() { return ok(await sb.from("logs").select("*").order("taken_at", { ascending: false }).limit(110)); },
@@ -72,7 +72,7 @@ async function live(cfg) {
     },
     async posts(topic) {
       const [threads, replies] = await Promise.all([
-        sb.from("posts").select("id,username,drug,body,created_at").eq("topic", topic).eq("status", "ok").is("parent_id", null)
+        sb.from("posts").select("id,user_id,username,drug,body,created_at").eq("topic", topic).eq("status", "ok").is("parent_id", null)
           .order("created_at", { ascending: false }).limit(100),
         sb.from("posts").select("parent_id").eq("topic", topic).eq("status", "ok").not("parent_id", "is", null).limit(2000)
       ]);
@@ -80,9 +80,9 @@ async function live(cfg) {
       return ok(threads).map(t => ({ ...t, replies: n[t.id] || 0 }));
     },
     async thread(id) {
-      const post = ok(await sb.from("posts").select("id,username,drug,topic,body,created_at").eq("id", id).eq("status", "ok").maybeSingle());
+      const post = ok(await sb.from("posts").select("id,user_id,username,drug,topic,body,created_at").eq("id", id).eq("status", "ok").maybeSingle());
       if (!post) return null;
-      const replies = ok(await sb.from("posts").select("id,username,drug,body,created_at").eq("parent_id", id).eq("status", "ok")
+      const replies = ok(await sb.from("posts").select("id,user_id,username,drug,body,created_at").eq("parent_id", id).eq("status", "ok")
         .order("created_at", { ascending: true }).limit(500));
       return { post, replies };
     },
@@ -94,7 +94,12 @@ async function live(cfg) {
     async flagged() {
       return ok(await sb.from("posts").select("*").in("status", ["hold", "flag"]).order("created_at", { ascending: false }));
     },
-    async setPostStatus(id, status) { ok(await sb.from("posts").update({ status }).eq("id", id)); },
+    async setPostStatus(id, status) { await api("admin", { action: "post", id, status }); },
+    async reportPost(id) { await api("report", { post_id: id }); },
+    async blocks() { return ok(await sb.from("blocks").select("blocked_id,blocked_username").order("created_at", { ascending: false })); },
+    async block(id, name) { ok(await sb.from("blocks").upsert({ user_id: await uid(), blocked_id: id, blocked_username: name }, { ignoreDuplicates: true })); },
+    async unblock(id) { ok(await sb.from("blocks").delete().eq("user_id", await uid()).eq("blocked_id", id)); },
+    async deleteAccount() { await api("account", { action: "delete" }); await sb.auth.signOut(); },
     async ask(question, history) { return (await api("assistant", { question, history })).answer; },
     async subscribe() { const { url } = await api("checkout", { origin: location.origin }); location.href = url; },
     async unsubscribe() { const { url } = await api("checkout", { origin: location.origin, portal: true }); location.href = url; },
@@ -107,9 +112,9 @@ async function live(cfg) {
 function demo() {
   const KEY = "mounjovy-demo";
   let S = { user: null, drug: null, dose: null, subscribed: false, logs: [], checkins: [], posts: [
-    { id: 1, username: "example_user_1", drug: "Mounjaro", topic: "side-effects", body: "Week 3 and the nausea has eased a lot. Smaller meals helped me.", status: "ok" },
-    { id: 2, username: "example_user_2", drug: "Wegovy", topic: "injection-day", body: "Anyone else get a bit of redness where they inject?", status: "ok" },
-    { id: 3, username: "example_user_3", drug: "Mounjaro", topic: "general", body: "Post offering to sell an unlicensed product.", status: "flag", reason: "Selling medicines" }
+    { id: 1, user_id: "ex1", username: "example_user_1", drug: "Mounjaro", topic: "side-effects", body: "Week 3 and the nausea has eased a lot. Smaller meals helped me.", status: "ok" },
+    { id: 2, user_id: "ex2", username: "example_user_2", drug: "Wegovy", topic: "injection-day", body: "Anyone else get a bit of redness where they inject?", status: "ok" },
+    { id: 3, user_id: "ex3", username: "example_user_3", drug: "Mounjaro", topic: "general", body: "Post offering to sell an unlicensed product.", status: "flag", reason: "Selling medicines" }
   ] };
   try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s) S = s; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -119,7 +124,7 @@ function demo() {
     async signUp(email, password, username) { S.user = username; save(); },
     async signIn(email) { S.user = S.user || email.split("@")[0]; save(); },
     async signOut() { S.user = null; save(); },
-    async profile() { return { username: S.user, drug: S.drug, dose: S.dose, subscribed: S.subscribed, is_owner: true, approved: true }; },
+    async profile() { return { id: "me", username: S.user, drug: S.drug, dose: S.dose, subscribed: S.subscribed, is_owner: true, approved: true, assistant: S.assistant_enabled !== false }; },
     // Demo back end: you plus two example members, so the admin page has something to show.
     async admin(b) {
       S.members = S.members || [
@@ -132,7 +137,7 @@ function demo() {
         else if (b.id === "me" && "subscribed" in b) S.subscribed = b.subscribed;
       }
       if (b.action === "post") { const p = S.posts.find(p => String(p.id) === String(b.id)); if (p) p.status = b.status; }
-      if (b.action === "setting") { if ("require_approval" in b) S.require_approval = b.require_approval; if ("free_access" in b) S.free_access = b.free_access; }
+      if (b.action === "setting") { if ("require_approval" in b) S.require_approval = b.require_approval; if ("free_access" in b) S.free_access = b.free_access; if ("assistant_enabled" in b) S.assistant_enabled = b.assistant_enabled; }
       if (b.action === "video") {
         S.videos = (S.videos || []).filter(v => !(v.drug === b.drug && v.dose === b.dose));
         if (b.youtube) S.videos.push({ drug: b.drug, dose: b.dose, youtube: b.youtube });
@@ -144,7 +149,8 @@ function demo() {
         recent: S.posts.filter(p => p.status === "ok").map(p => ({ ...p, topic: p.topic || "general" })),
         videos: S.videos || [],
         require_approval: !!S.require_approval,
-        free_access: S.free_access !== false
+        free_access: S.free_access !== false,
+        assistant_enabled: S.assistant_enabled !== false
       };
     },
     async videos() { return S.videos || []; },
@@ -166,11 +172,16 @@ function demo() {
     async topicCounts() { return S.posts.filter(p => p.status === "ok" && !p.parent_id).reduce((c, p) => { const t = p.topic || "general"; c[t] = (c[t] || 0) + 1; return c; }, {}); },
     async addPost(body, topic, parentId) {
       const risky = /\b(sell|selling|buy|reta|retatrutide|double|dm me)\b/i.test(body);
-      S.posts.unshift({ id: Date.now(), username: S.user, drug: S.drug, topic, parent_id: parentId ?? null, body, created_at: new Date().toISOString(), status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
+      S.posts.unshift({ id: Date.now(), user_id: "me", username: S.user, drug: S.drug, topic, parent_id: parentId ?? null, body, created_at: new Date().toISOString(), status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
       save(); return { status: risky ? "hold" : "ok" };
     },
     async flagged() { return S.posts.filter(p => p.status === "hold" || p.status === "flag"); },
     async setPostStatus(id, status) { const p = S.posts.find(p => p.id === id); if (p) p.status = status; save(); },
+    async reportPost(id) { const p = S.posts.find(p => String(p.id) === String(id)); if (p) { p.status = "hold"; p.reason = "Reported by a member"; } save(); },
+    async blocks() { return S.blocks || []; },
+    async block(id, name) { S.blocks = (S.blocks || []).filter(b => b.blocked_id !== id); S.blocks.unshift({ blocked_id: id, blocked_username: name }); save(); },
+    async unblock(id) { S.blocks = (S.blocks || []).filter(b => b.blocked_id !== id); save(); },
+    async deleteAccount() { const me = S.user; S.posts = S.posts.filter(p => p.username !== me); Object.assign(S, { user: null, drug: null, dose: null, subscribed: false, logs: [], blocks: [] }); save(); },
     async ask() { return "This is demo mode, so there is no live assistant yet. Once the app is connected, answers come from the official patient leaflet, and anything worrying is passed to a pharmacist or doctor."; },
     async subscribe() { S.subscribed = true; save(); },
     async unsubscribe() { S.subscribed = false; save(); }

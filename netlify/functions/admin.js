@@ -38,7 +38,8 @@ exports.handler = async event => {
         recent,
         videos,
         require_approval: !!settings[0]?.require_approval,
-        free_access: settings[0]?.free_access !== false
+        free_access: settings[0]?.free_access !== false,
+        assistant_enabled: !!settings[0]?.assistant_enabled
       });
     }
     if (b.action === "member") {
@@ -52,7 +53,10 @@ exports.handler = async event => {
     }
     if (b.action === "post") {
       if (!["ok", "removed"].includes(b.status)) return json(400, { error: "Unknown status." });
-      await patch(`posts?id=eq.${encodeURIComponent(b.id)}`, { status: b.status });
+      // Approving marks the post as reviewed, so a later report records but does not hide it again.
+      const where = `posts?id=eq.${encodeURIComponent(b.id)}`;
+      if (b.status === "ok") await patch(where, { status: "ok", reviewed: true }).catch(() => patch(where, { status: "ok" }));
+      else await patch(where, { status: b.status });
       return json(200, { ok: true });
     }
     if (b.action === "video") {
@@ -68,6 +72,7 @@ exports.handler = async event => {
       const body = {};
       if (typeof b.require_approval === "boolean") body.require_approval = b.require_approval;
       if (typeof b.free_access === "boolean") body.free_access = b.free_access;
+      if (typeof b.assistant_enabled === "boolean") body.assistant_enabled = b.assistant_enabled;
       if (!Object.keys(body).length) return json(400, { error: "Nothing to change." });
       await patch("settings?id=eq.1", body);
       return json(200, { ok: true });
