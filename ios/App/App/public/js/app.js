@@ -1,22 +1,42 @@
 import { CONFIG } from "./config.js";
-import { DRUGS, SITES, VIDEOS, MORE_GUIDES, TOPICS } from "./data.js";
+import { DRUGS, SITES, VIDEOS, MORE_GUIDES, TOPICS, EFFECTS, SLIDES } from "./data.js";
 import { makeStore } from "./store.js";
+import { UNITS, getUnit, setUnit, wt, signed, toKg, stats, rotation, effectsByDose, chart, card, CW } from "./progress.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = d => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const fmtS = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const localDate = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
 let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
-let D = { logs: [], posts: [], flagged: [], videos: [], counts: {}, thread: null };
+let D = { logs: [], checkins: [], posts: [], flagged: [], videos: [], counts: {}, thread: null };
 let topic = null, postId = null;
+let intro = true, slideTimer = null, logging = false, siteSel = null, chartPts = [], chartI = -1, shareUrl = "";
 
-const hero = (drug, dose, last, site, pop) => {
+// Drawings for the slides shown before sign-in.
+const ART = {
+  ring: `<svg viewBox="0 0 200 150" aria-hidden="true"><circle cx="100" cy="75" r="52" class="a-dim" stroke-width="12"/><circle cx="100" cy="75" r="52" class="a-glow a-draw" stroke-width="12" pathLength="100" stroke-dasharray="100" stroke-dashoffset="43" transform="rotate(-90 100 75)"/><text x="100" y="80" class="a-num">3</text><text x="100" y="100" class="a-lab">DAYS</text></svg>`,
+  chart: `<svg viewBox="0 0 200 150" aria-hidden="true"><path class="a-dim" stroke-width="2" stroke-dasharray="5 5" d="M70 18v112M132 18v112"/><text x="70" y="12" class="a-lab">5 MG</text><text x="132" y="12" class="a-lab">7.5 MG</text><path class="a-glow a-draw" stroke-width="5" pathLength="100" stroke-dasharray="100" d="M14 34C40 38 50 58 70 62s40 26 62 34 34 18 54 22"/><circle cx="186" cy="118" r="8" class="a-fill"/></svg>`,
+  play: `<svg viewBox="0 0 200 150" aria-hidden="true"><rect x="26" y="16" width="148" height="92" rx="20" class="a-dim" stroke-width="4"/><path class="a-fill" d="M88 42v40l34-20z"/><path class="a-dim" stroke-width="6" d="M34 132h132"/><path class="a-glow a-draw" stroke-width="6" pathLength="100" stroke-dasharray="100" d="M34 132h132" style="stroke-dashoffset:55"/></svg>`,
+  chat: `<svg viewBox="0 0 200 150" aria-hidden="true"><path class="a-dim" stroke-width="4" d="M24 24h92a14 14 0 0 1 14 14v30a14 14 0 0 1-14 14H62l-22 18V82H24a14 14 0 0 1-14-14V38a14 14 0 0 1 14-14z" transform="translate(4 0)"/><path class="a-glow" stroke-width="4" d="M92 70h80a14 14 0 0 1 14 14v26a14 14 0 0 1-14 14h-12v16l-20-16H92a14 14 0 0 1-14-14V84a14 14 0 0 1 14-14z"/><path class="a-fill" d="M132 82l4.5 11.5L148 98l-11.500 4.5L132 114l-4.5-11.5L116 98l11.500-4.500z"/></svg>`
+};
+
+const sitePick = rot => `<div class="sitepick"><p class="eyebrow">Where did you inject?</p>
+  <div class="sites">${rot.sites.map(s => `<button class="site" data-site="${esc(s.name)}" aria-pressed="${s.name === siteSel}"><strong>${esc(s.name)}</strong><small>${s.name === rot.next ? "Next in rotation" : s.last ? "Last used " + fmtS(s.last) : "Not used yet"}</small></button>`).join("")}</div>
+  <div class="row nowrap"><button class="herobtn" id="logConfirm">Save injection</button><button class="glassbtn" id="logCancel">Cancel</button></div></div>`;
+const pct = n => (n < 0 ? "−" : n > 0 ? "+" : "") + Math.abs(n).toFixed(1) + "%";
+const tiles = st => `<div class="tiles"><div><p class="tile-n">${signed(st.change)}</p><p class="small muted">since ${fmtS(st.first.t)}</p></div>
+  <div><p class="tile-n">${pct(st.pct)}</p><p class="small muted">of start weight</p></div>
+  <div><p class="tile-n">${st.perWeek == null ? "–" : signed(st.perWeek)}</p><p class="small muted">a week, on average</p></div></div>`;
+
+const hero = (drug, dose, last, rot, pop) => {
   const since = last ? Math.floor((Date.now() - last) / 864e5) : 0, left = last ? Math.max(0, 7 - since) : null;
   const C = 213.6, off = C * (1 - (last ? Math.min(1, since / 7) : 0));
   return `<section class="hero${pop ? " pop" : ""}"><div class="row between"><span class="pill glass">${esc(drug)} · ${esc(dose)}</span><button data-go="setup" class="glassbtn">Change</button></div>
-  <div class="hero-main"><div><p class="eyebrow">Next pen day</p><p class="hero-big">${last ? fmt(last + 7 * 864e5) : "Log your first dose"}</p><p class="hero-sub">${left === null ? "Tap below after your injection" : left === 0 ? "Due today" : left === 1 ? "Tomorrow" : "In " + left + " days"} · ${esc(site)}</p></div>
+  <div class="hero-main"><div><p class="eyebrow">Next pen day</p><p class="hero-big">${last ? fmt(last + 7 * 864e5) : "Log your first dose"}</p><p class="hero-sub">${left === null ? "Tap below after your injection" : left === 0 ? "Due today" : left === 1 ? "Tomorrow" : "In " + left + " days"} · ${esc(rot.next)}</p></div>
   <svg class="ring" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="34" class="ring-bg"/><circle cx="42" cy="42" r="34" class="ring-fg" style="stroke-dasharray:${C};stroke-dashoffset:${off}"/><text x="42" y="42" class="ring-n">${left === null ? "–" : left}</text><text x="42" y="56" class="ring-l">days</text></svg></div>
-  <button class="herobtn" id="logBtn">Log today's injection</button></section>`;
+  ${logging ? sitePick(rot) : `<button class="herobtn" id="logBtn">Log today's injection</button>`}</section>`;
 };
 let lastR = null, justLogged = false;
 
@@ -29,8 +49,14 @@ const paywall = what => `<div class="panel"><h2>${what} is for subscribers</h2>
   <button class="primary block" id="subBtn">Subscribe</button></div>`;
 
 const V = {
-  welcome: () => `<h1>Your weekly pen, made simple.</h1>
-    <p class="muted">Track your injections, watch how to use your pen, and get answers when you need them.</p>
+  welcome: () => intro ? `<div class="slides" id="slides" tabindex="0" aria-label="What Mounjovy does">${SLIDES.map(s => `<section class="slide hero"><div class="art">${ART[s.art]}</div><div><h2>${s.title}</h2><p>${s.text}</p></div></section>`).join("")}</div>
+    <div class="dots" id="dots" aria-hidden="true">${SLIDES.map((s, i) => `<i${i ? "" : ' class="on"'}></i>`).join("")}</div>
+    ${note()}
+    <button class="primary block" id="startBtn">Get started</button>
+    <button class="linkbtn center" id="haveBtn">I already have an account</button>
+    <p class="small muted center">Guides and tracking are free. The forum and AI assistant are for subscribers.<br>Mounjovy gives general information only. It does not replace your prescriber or pharmacist.</p>`
+  : `<div><button class="linkbtn" id="introBtn">‹ What is Mounjovy?</button><h1>${authMode === "signup" ? "Create your account" : "Welcome back"}</h1></div>
+    <p class="muted">Your GLP-1 pen tracker: injections, progress, pen guides, a forum and an AI assistant.</p>
     ${note()}
     <form class="panel" id="authForm">
       <label for="email">Email address</label><input id="email" type="email" required autocomplete="email" placeholder="you@example.com">
@@ -55,13 +81,44 @@ const V = {
   },
 
   home: () => {
-    const last = D.logs[0], next = last ? new Date(new Date(last.taken_at).getTime() + 7 * 864e5) : null, site = SITES[D.logs.length % SITES.length];
+    const last = D.logs[0], rot = rotation(D.logs, SITES), st = stats(D.checkins);
     return `<h1>Hello, ${esc(P.username)}</h1>${note()}
-    ${hero(P.drug, P.dose, last ? new Date(last.taken_at).getTime() : 0, site, justLogged)}
+    ${hero(P.drug, P.dose, last ? new Date(last.taken_at).getTime() : 0, rot, justLogged)}
+    <div class="panel"><div class="row between"><h2>Your progress</h2>${st.w.length ? `<button class="small" data-go="progress">Open</button>` : ""}</div>
+      ${st.w.length > 1 ? tiles(st) : st.w.length ? `<p class="muted">Starting weight ${wt(st.first.kg)}. Add another check-in to start your chart.</p>` : `<p class="muted">Add your weight and how you're feeling. Your chart builds from there, with each dose change marked on it.</p>`}
+      <button class="primary block" data-go="progress">${D.checkins.length ? "Add a check-in" : "Start tracking"}</button></div>
     <div class="panel"><h2>Your log</h2>${D.logs.length ? `<ul class="plain log">${D.logs.slice(0, 8).map(l => { const k = String(l.id ?? l.taken_at); return k === confirmDel
         ? `<li><span>Remove ${fmt(l.taken_at)}?</span><span class="row"><button class="small" data-del-yes="${esc(k)}">Yes, remove</button><button class="small" id="delNo">Keep</button></span></li>`
         : `<li><span>${fmt(l.taken_at)}</span><span>${esc(l.dose)}</span><span class="muted">${esc(l.site)}</span><button class="small" data-del="${esc(k)}" aria-label="Remove entry for ${fmt(l.taken_at)}">Remove</button></li>`; }).join("")}</ul>
       <p class="small muted">Logged one by mistake? Remove it and your next pen day goes back to what it was.</p>` : `<p class="muted">No injections logged yet. Your history will build up here.</p>`}</div>`;
+  },
+
+  progress: () => {
+    const st = stats(D.checkins), u = getUnit(), rot = rotation(D.logs, SITES), fx = effectsByDose(D.checkins, D.logs, P.dose), today = localDate();
+    const c = st.w.length ? chart(st.w, D.logs) : null; chartPts = c ? c.pts : []; chartI = -1;
+    const doses = [...DRUGS[P.drug].doses.filter(d => fx[d]), ...Object.keys(fx).filter(d => !DRUGS[P.drug].doses.includes(d))];
+    return `<div><button class="linkbtn" data-go="home">‹ Home</button><h1>Your progress</h1></div>${note()}
+    ${shareUrl ? `<div class="panel"><h2>Your progress picture</h2><img class="shareimg" src="${shareUrl}" alt="Picture of your progress chart">
+      <p class="small muted">Press and hold the picture to save or share it. It shows the change and the shape of your chart, not your weight, name or medicine.</p>
+      <div class="row"><a class="btn" href="${shareUrl}" download="mounjovy-progress.png">Save picture</a><button id="shareClose">Close</button></div></div>` : ""}
+    <div class="panel"><div class="row between"><h2>Weight</h2><div class="seg" role="group" aria-label="Units">${Object.keys(UNITS).map(k => `<button data-unit="${k}" aria-pressed="${k === u}">${UNITS[k]}</button>`).join("")}</div></div>
+      ${st.w.length > 1 ? tiles(st) : ""}
+      ${c ? `<div class="chart" id="chart">${c.svg}<div class="tip" id="tip" hidden></div></div>${D.logs.length ? `<p class="small muted">Dashed lines mark your first logged injection and each change of dose.</p>` : ""}` : `<p class="muted">No weights yet. Add your first one below and your chart starts here.</p>`}
+      ${st.w.length > 1 ? `<button id="shareBtn">Share my progress</button>` : ""}</div>
+    <form class="panel" id="checkForm"><h2>Add a check-in</h2>
+      <label for="ckW">Weight <span class="muted">(optional)</span></label>
+      ${u === "st" ? `<div class="row nowrap"><input id="ckW" inputmode="numeric" placeholder="st" aria-label="Stones"><input id="ckW2" inputmode="decimal" placeholder="lb" aria-label="Pounds"></div>` : `<input id="ckW" inputmode="decimal" placeholder="${u}">`}
+      <label>Any side effects? <span class="muted">(optional)</span></label>
+      <div class="chips">${EFFECTS.map(e => `<button type="button" class="chip sm" data-fx="${esc(e)}" aria-pressed="false">${esc(e)}</button>`).join("")}</div>
+      <label for="ckD">Date</label><input id="ckD" type="date" value="${today}" max="${today}">
+      <button class="primary block">Save check-in</button>
+      <p class="small muted">If a side effect is severe or worrying, speak to your prescriber or pharmacist, or call 111. In an emergency call 999.</p></form>
+    ${doses.length ? `<div class="panel"><h2>Side effects by dose</h2><ul class="plain">${doses.map(d => `<li><span class="nw"><strong>${esc(d)}</strong></span><span class="muted fxs">${Object.entries(fx[d]).sort((a, b) => b[1] - a[1]).map(([e, n]) => `${esc(e)} ×${n}`).join(" · ")}</span></li>`).join("")}</ul>
+      <p class="small muted">How many check-ins mentioned each one while you were on that dose. Useful to show your prescriber.</p></div>` : ""}
+    ${D.logs.length ? `<div class="panel"><h2>Injection sites</h2><div class="sitegrid">${rot.sites.map(s => `<div class="sitecard${s.name === rot.next ? " next" : ""}"><strong>${esc(s.name)}</strong><span class="small muted">${s.count ? s.count + (s.count === 1 ? " time" : " times") + " · last " + fmtS(s.last) : "Not used yet"}</span>${s.name === rot.next ? `<span class="pill">Next</span>` : ""}</div>`).join("")}</div></div>` : ""}
+    ${D.checkins.length ? `<div class="panel"><h2>History</h2><ul class="plain log">${D.checkins.slice(0, 40).map(c => { const k = "c:" + c.id; return k === confirmDel
+        ? `<li><span>Remove ${fmtS(c.noted_at)}?</span><span class="row"><button class="small" data-del-yes="${esc(k)}">Yes, remove</button><button class="small" id="delNo">Keep</button></span></li>`
+        : `<li><span>${fmtS(c.noted_at)}</span><span>${c.weight_kg != null ? wt(+c.weight_kg) : ""}</span><span class="muted fxs">${esc((c.effects || []).join(", "))}</span><button class="small" data-del="${esc(k)}" aria-label="Remove check-in for ${fmtS(c.noted_at)}">Remove</button></li>`; }).join("")}</ul></div>` : ""}`;
   },
 
   guides: () => {
@@ -132,17 +189,24 @@ async function render() {
       P = await store.profile();
       if (P.approved === false) r = "pending";
       else if (!P.drug || !P.dose || r === "setup") r = "setup"; else if (!V[r] || r === "welcome" || r === "pending") r = "home";
-      if (r === "home") D.logs = await store.logs();
+      if (r === "home" || r === "progress") [D.logs, D.checkins] = await Promise.all([store.logs(), store.checkins()]);
       if (r === "guides") D.videos = await store.videos().catch(() => []);
       if (r === "forum" && P.subscribed) { if (postId) D.thread = await store.thread(postId); else if (topic) D.posts = await store.posts(topic); else D.counts = await store.topicCounts(); }
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
     }
   } catch (e) { notice = e.message; if (!P) r = "welcome"; }
   const key = r + (topic || "") + (postId || ""); $("view").classList.toggle("enter", key !== lastR); lastR = key;
+  if (r !== "home") logging = false;
   $("view").innerHTML = V[r]();
   justLogged = false;
+  clearInterval(slideTimer);
+  if (r === "welcome" && intro && !matchMedia("(prefers-reduced-motion: reduce)").matches) slideTimer = setInterval(() => {
+    const el = $("slides"); if (!el) return clearInterval(slideTimer);
+    const step = el.clientWidth + 12, i = Math.round(el.scrollLeft / step);
+    el.scrollTo({ left: (i + 1) % SLIDES.length * step, behavior: "smooth" });
+  }, 4500);
   $("tabs").hidden = r === "welcome" || r === "setup" || r === "pending";
-  document.querySelectorAll("nav button").forEach(b => b.dataset.go === r ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  document.querySelectorAll("nav button").forEach(b => b.dataset.go === (r === "progress" ? "home" : r) ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   notice = "";
 }
 const go = h => { if (location.hash.slice(1) === h) render(); else location.hash = h; };
@@ -166,11 +230,24 @@ document.addEventListener("click", e => {
   if (b.dataset.mod) return act(() => store.setPostStatus(isNaN(b.dataset.id) ? b.dataset.id : Number(b.dataset.id), b.dataset.mod));
   if (b.dataset.del) { confirmDel = b.dataset.del; return render(); }
   if (b.id === "delNo") { confirmDel = null; return render(); }
-  if (b.dataset.delYes) return act(async () => { const k = b.dataset.delYes; confirmDel = null; await store.deleteLog(D.logs.find(l => String(l.id ?? l.taken_at) === k)); });
+  if (b.dataset.delYes) return act(async () => {
+    const k = b.dataset.delYes; confirmDel = null;
+    if (k.startsWith("c:")) await store.deleteCheckin(D.checkins.find(c => "c:" + c.id === k));
+    else await store.deleteLog(D.logs.find(l => String(l.id ?? l.taken_at) === k));
+  });
+  if (b.id === "startBtn" || b.id === "haveBtn") { intro = false; authMode = b.id === "startBtn" ? "signup" : "signin"; return render(); }
+  if (b.id === "introBtn") { intro = true; return render(); }
+  if (b.dataset.site) { siteSel = b.dataset.site; return render(); }
+  if (b.id === "logCancel") { logging = false; return render(); }
+  if (b.id === "logConfirm") return act(() => { justLogged = true; logging = false; return store.addLog(P.dose, siteSel); });
+  if (b.dataset.fx) return b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
+  if (b.dataset.unit) { setUnit(b.dataset.unit); return render(); }
+  if (b.id === "shareBtn") return share();
+  if (b.id === "shareClose") { URL.revokeObjectURL(shareUrl); shareUrl = ""; return render(); }
   if (b.id === "recheck") return render();
   if (b.id === "authToggle") { authMode = authMode === "signup" ? "signin" : "signup"; return render(); }
   if (b.id === "setupDone") return act(async () => { await store.saveProfile({ drug: pick.drug ?? P.drug, dose: pick.dose ?? P.dose }); pick = {}; location.hash = "home"; });
-  if (b.id === "logBtn") return act(() => { justLogged = true; return store.addLog(P.dose, SITES[D.logs.length % SITES.length]); });
+  if (b.id === "logBtn") { logging = true; siteSel = rotation(D.logs, SITES).next; return render(); }
   if (b.id === "subBtn") return act(() => store.subscribe());
   if (b.id === "unsub") return act(() => store.unsubscribe());
   if (b.id === "signOut") return act(async () => { await store.signOut(); chat = []; location.hash = ""; });
@@ -190,8 +267,63 @@ document.addEventListener("submit", e => {
     const t = $("replyText").value.trim(); if (!t || !D.thread) return;
     return act(async () => { const r = await store.addPost(t, D.thread.post.topic, D.thread.post.id); if (r.status !== "ok") notice = "Thanks. Your reply is being reviewed before it appears."; });
   }
+  if (e.target.id === "checkForm") {
+    const num = id => { const el = $(id), v = el ? el.value.trim().replace(",", ".") : ""; return v === "" ? null : Number(v); };
+    const a = num("ckW"), b2 = num("ckW2"), effects = [...document.querySelectorAll("[data-fx][aria-pressed=true]")].map(x => x.dataset.fx), d = $("ckD").value || localDate();
+    const kg = a == null && b2 == null ? null : toKg(a || 0, b2 || 0);
+    if (kg != null && !(kg >= 30 && kg <= 300)) { notice = "That weight doesn't look right. Check the number and the unit."; return render(); }
+    if (d > localDate()) { notice = "The date can't be in the future."; return render(); }
+    if (kg == null && !effects.length) { notice = "Add your weight or tick a side effect first."; return render(); }
+    return act(() => store.addCheckin({ noted_at: d === localDate() ? new Date().toISOString() : new Date(d + "T12:00:00").toISOString(), weight_kg: kg, effects }));
+  }
   if (e.target.id === "askForm") { const q = $("askText").value.trim(); if (q) ask(q); }
 });
+
+// Chart readout: the nearest entry under the finger, pointer or arrow keys.
+function tipAt(i) {
+  const p = chartPts[i], tip = $("tip"); if (!p || !tip) return;
+  chartI = i;
+  const cross = $("cCross"), dot = $("cDot");
+  cross.setAttribute("x1", p.x); cross.setAttribute("x2", p.x); cross.removeAttribute("hidden");
+  dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y); dot.removeAttribute("hidden");
+  const v = document.createElement("strong"), s = document.createElement("span");
+  v.textContent = wt(p.kg); s.textContent = fmt(p.t) + (p.dose ? " · " + p.dose : "");
+  tip.replaceChildren(v, s); tip.hidden = false;
+  tip.style.left = Math.min(74, Math.max(26, p.x / CW * 100)) + "%";
+}
+function tipOff() { for (const id of ["tip", "cCross", "cDot"]) { const el = $(id); if (el) id === "tip" ? el.hidden = true : el.setAttribute("hidden", ""); } chartI = -1; }
+const tipMove = e => {
+  const c = e.target.closest && e.target.closest("#chart"); if (!c || !chartPts.length) return;
+  const r = c.querySelector("svg").getBoundingClientRect(), x = (e.clientX - r.left) / r.width * CW;
+  tipAt(chartPts.reduce((best, p, i) => Math.abs(p.x - x) < Math.abs(chartPts[best].x - x) ? i : best, 0));
+};
+document.addEventListener("pointermove", tipMove);
+document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest("#slides")) clearInterval(slideTimer); tipMove(e); });
+document.addEventListener("pointerout", e => { if (e.pointerType === "mouse" && e.target.closest && e.target.closest("#chart") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest("#chart"))) tipOff(); });
+document.addEventListener("keydown", e => {
+  if (!(e.target.closest && e.target.closest("#chart")) || !chartPts.length) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); tipAt(Math.min(chartPts.length - 1, Math.max(0, chartI < 0 ? chartPts.length - 1 : chartI + (e.key === "ArrowLeft" ? -1 : 1)))); }
+  if (e.key === "Escape") tipOff();
+});
+// Intro slides: keep the dots in step with the slide on show.
+document.addEventListener("scroll", e => {
+  if (e.target.id !== "slides") return;
+  const i = Math.round(e.target.scrollLeft / (e.target.clientWidth + 12));
+  [...$("dots").children].forEach((d, n) => d.classList.toggle("on", n === i));
+}, true);
+
+// Share picture: the phone's own share sheet where it takes pictures, otherwise shown on the page to save.
+async function share() {
+  try {
+    const blob = await card(stats(D.checkins), D.logs), file = new File([blob], "mounjovy-progress.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: "My progress" }); return; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    if (shareUrl) URL.revokeObjectURL(shareUrl);
+    shareUrl = URL.createObjectURL(blob);
+  } catch (e) { notice = "Couldn't make the picture. Try again."; }
+  await render(); window.scrollTo(0, 0);
+}
 
 addEventListener("hashchange", render);
 try { store = await makeStore(CONFIG); $("modeTag").hidden = !store.demo; await render(); }

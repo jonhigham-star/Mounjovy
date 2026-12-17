@@ -3,6 +3,14 @@ export async function makeStore(cfg) {
   return cfg.SUPABASE_URL ? live(cfg) : demo();
 }
 
+// Check-ins saved on this device, per member, newest first.
+const kept = {
+  get(id) { try { return JSON.parse(localStorage.getItem("mounjovy-checkins-" + id) || "[]"); } catch (e) { return []; } },
+  set(id, v) { try { localStorage.setItem("mounjovy-checkins-" + id, JSON.stringify(v.sort((a, b) => a.noted_at < b.noted_at ? 1 : -1))); } catch (e) {} }
+};
+// True when Supabase says the check-ins table has not been created yet.
+const noTable = e => e.code === "PGRST205" || e.code === "42P01" || /checkins/.test(e.message || "") && /could not find|does not exist/i.test(e.message || "");
+
 /* ---------- Live: Supabase + server functions ---------- */
 async function live(cfg) {
   const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
@@ -36,9 +44,32 @@ async function live(cfg) {
       return { ...p, paid: p.subscribed, subscribed: p.subscribed || !!(flags && flags.free_access) };
     },
     async saveProfile(p) { ok(await sb.from("profiles").update(p).eq("id", await uid())); },
-    async logs() { return ok(await sb.from("logs").select("*").order("taken_at", { ascending: false }).limit(20)); },
+    async logs() { return ok(await sb.from("logs").select("*").order("taken_at", { ascending: false }).limit(110)); },
     async addLog(dose, site) { ok(await sb.from("logs").insert({ user_id: await uid(), dose, site })); },
     async deleteLog(log) { if (log) ok(await sb.from("logs").delete().eq("id", log.id)); },
+    // Check-ins (weight and side effects). Until the "checkins" table has been added in Supabase
+    // they are kept on the device; the first load after the table exists moves them across.
+    async checkins() {
+      const { data, error } = await sb.from("checkins").select("*").order("noted_at", { ascending: false }).limit(400);
+      if (error) { if (!noTable(error)) throw new Error(error.message); return kept.get(await uid()); }
+      const mine = await uid(), old = kept.get(mine);
+      if (old.length) {
+        const up = await sb.from("checkins").insert(old.map(c => ({ user_id: mine, noted_at: c.noted_at, weight_kg: c.weight_kg, effects: c.effects || [] })));
+        if (!up.error) { kept.set(mine, []); return this.checkins(); }
+      }
+      return data;
+    },
+    async addCheckin(c) {
+      const mine = await uid(), { error } = await sb.from("checkins").insert({ user_id: mine, ...c });
+      if (!error) return;
+      if (!noTable(error)) throw new Error(error.message);
+      kept.set(mine, [{ id: "d" + Date.now(), ...c }, ...kept.get(mine)]);
+    },
+    async deleteCheckin(c) {
+      if (!c) return;
+      if (String(c.id).startsWith("d")) { const mine = await uid(); return kept.set(mine, kept.get(mine).filter(k => k.id !== c.id)); }
+      ok(await sb.from("checkins").delete().eq("id", c.id));
+    },
     async posts(topic) {
       const [threads, replies] = await Promise.all([
         sb.from("posts").select("id,username,drug,body,created_at").eq("topic", topic).eq("status", "ok").is("parent_id", null)
@@ -75,7 +106,7 @@ async function live(cfg) {
 /* ---------- Demo: stays on this device, no accounts, scripted answers ---------- */
 function demo() {
   const KEY = "mounjovy-demo";
-  let S = { user: null, drug: null, dose: null, subscribed: false, logs: [], posts: [
+  let S = { user: null, drug: null, dose: null, subscribed: false, logs: [], checkins: [], posts: [
     { id: 1, username: "example_user_1", drug: "Mounjaro", topic: "side-effects", body: "Week 3 and the nausea has eased a lot. Smaller meals helped me.", status: "ok" },
     { id: 2, username: "example_user_2", drug: "Wegovy", topic: "injection-day", body: "Anyone else get a bit of redness where they inject?", status: "ok" },
     { id: 3, username: "example_user_3", drug: "Mounjaro", topic: "general", body: "Post offering to sell an unlicensed product.", status: "flag", reason: "Selling medicines" }
@@ -121,6 +152,9 @@ function demo() {
     async logs() { return S.logs; },
     async addLog(dose, site) { S.logs.unshift({ taken_at: new Date().toISOString(), dose, site }); save(); },
     async deleteLog(log) { if (log) { S.logs = S.logs.filter(l => l.taken_at !== log.taken_at); save(); } },
+    async checkins() { return S.checkins || []; },
+    async addCheckin(c) { S.checkins = [{ id: "d" + Date.now(), ...c }, ...(S.checkins || [])].sort((a, b) => a.noted_at < b.noted_at ? 1 : -1); save(); },
+    async deleteCheckin(c) { if (c) { S.checkins = (S.checkins || []).filter(k => k.id !== c.id); save(); } },
     async posts(topic) {
       const okPosts = S.posts.filter(p => p.status === "ok");
       return okPosts.filter(p => !p.parent_id && (p.topic || "general") === topic).map(t => ({ ...t, replies: okPosts.filter(r => r.parent_id === t.id).length }));

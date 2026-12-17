@@ -13,7 +13,9 @@ Companion app for people on weekly weight loss injection pens: injection tracker
 | `www/app/js/data.js` | Medicines, doses, guide steps and video IDs. |
 | `netlify/functions/` | Server side: assistant, forum moderation, payments. |
 | `netlify/lib/leaflets.js` | Official leaflet text the assistant answers from. |
+| `www/app/js/progress.js` | Progress tracking: weight chart, units, side-effect and injection-site summaries, share picture. |
 | `supabase/schema.sql` | Database tables and access rules. |
+| `supabase/add-progress.sql` | One-off addition for a database created before progress tracking. |
 | `capacitor.config.json` | Wrapper settings for the iPhone and Android builds. |
 
 ## Demo mode
@@ -37,6 +39,12 @@ With `SUPABASE_URL` empty in `www/app/js/config.js`, the app runs in demo mode: 
 
 6. **Owner account** – sign up in the app, then run the last line of `schema.sql` with your username. You can then sign in at `https://YOUR-SITE/admin` to approve or suspend members, give free access, add guide videos, review held posts, and switch on approval for new sign-ups.
 7. **Leaflets** – paste the official patient leaflet text into `netlify/lib/leaflets.js`, with permission. Until then the assistant declines medicine questions.
+
+## Progress tracking
+
+Members log weight and side effects as check-ins. If your Supabase database was set up before this was added, paste `supabase/add-progress.sql` into the SQL editor and run it once. Until then check-ins are kept on each member's phone only; the first time the app loads after the table exists, it moves them to the member's account.
+
+The share picture shows the change in weight and the shape of the chart. It leaves out the member's weight, name and medicine on purpose.
 
 ## App Store and Google Play
 

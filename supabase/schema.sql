@@ -102,3 +102,15 @@ create or replace function public.is_subscribed() returns boolean language sql s
   $$ select coalesce((select (subscribed or (select free_access from settings where id = 1)) and approved from profiles where id = auth.uid()), false) $$;
 create function public.app_flags() returns json language sql stable security definer set search_path = public as
   $$ select json_build_object('free_access', (select free_access from settings where id = 1)) $$;
+
+-- Progress check-ins: weight and side effects, private to each person.
+create table public.checkins (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  noted_at timestamptz not null default now(),
+  weight_kg numeric(5,1) check (weight_kg between 30 and 300),
+  effects text[] not null default '{}'
+);
+create index checkins_mine on public.checkins (user_id, noted_at desc);
+alter table public.checkins enable row level security;
+create policy "own checkins" on public.checkins for all using (user_id = auth.uid()) with check (user_id = auth.uid());

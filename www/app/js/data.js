@@ -36,6 +36,17 @@ export const VIDEOS = {
   Wegovy: { "0.25 mg": "", "0.5 mg": "", "1 mg": "", "1.7 mg": "", "2.4 mg": "" }
 };
 
+// Side effects members can tick in a check-in. These are the common ones named in the patient leaflets.
+export const EFFECTS = ["Nausea", "Being sick", "Constipation", "Diarrhoea", "Heartburn", "Stomach ache", "Tiredness", "Headache", "Dizziness", "Sore injection site"];
+
+// The slides shown before sign-in. "art" picks the drawing in app.js.
+export const SLIDES = [
+  { art: "ring", title: "Your GLP-1 pen tracker", text: "For people prescribed a weekly GLP-1 weight loss pen. Log each injection and always know when your next pen day is." },
+  { art: "chart", title: "See your progress", text: "Track your weight, see where each dose change landed, rotate injection sites and note side effects." },
+  { art: "play", title: "Watch how to use your pen", text: "Step-by-step video guides for every dose, from your first pen to your highest." },
+  { art: "chat", title: "Forum and AI assistant", text: "Talk to others on the same journey in a moderated forum, and ask the Mounjovy AI assistant any time." }
+];
+
 export const MORE_GUIDES = ["Storing and travelling with your pen", "Moving up a dose", "Getting rid of needles safely"];
 
 // Accepts a YouTube link or a bare video ID and returns the 11-character ID, or "".
