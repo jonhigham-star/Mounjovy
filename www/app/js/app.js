@@ -1,5 +1,5 @@
 import { CONFIG } from "./config.js";
-import { DRUGS, SITES, VIDEOS, MORE_GUIDES, TOPICS, EFFECTS, SLIDES } from "./data.js";
+import { DRUGS, SITES, TOPICS, EFFECTS, SLIDES } from "./data.js";
 import { makeStore } from "./store.js";
 import { UNITS, getUnit, setUnit, wt, signed, toKg, stats, rotation, effectsByDose, chart, card, CW } from "./progress.js";
 
@@ -126,14 +126,16 @@ const V = {
   },
 
   guides: () => {
-    const d = DRUGS[P.drug], vid = (D.videos.find(v => v.drug === P.drug && v.dose === P.dose) || {}).youtube || (VIDEOS[P.drug] || {})[P.dose];
-    return `<h1>Using your ${esc(P.drug)} pen</h1>
-    <p class="muted">${d.pen}. Showing guides for <strong>${esc(P.dose)}</strong>.</p>
-    <div class="panel"><h2>Your injection, step by step</h2>
-      ${vid ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}" title="How to inject ${esc(P.drug)} ${esc(P.dose)}" allowfullscreen loading="lazy"></iframe></div>` : `<div class="note info">Video for this dose is coming soon.</div>`}
+    const d = DRUGS[P.drug], vids = D.videos || [];
+    return `<h1>Guides</h1>
+    <p class="muted">Short videos to watch whenever you need them.</p>
+    ${vids.length ? vids.map(v => `<div class="panel"><h2>${esc(v.title)}</h2>
+      <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.youtube)}" title="${esc(v.title)}" allowfullscreen loading="lazy"></iframe></div></div>`).join("")
+      : `<div class="panel"><div class="note info">Guide videos are coming soon.</div></div>`}
+    <div class="panel"><h2>Using your ${esc(P.drug)} pen, step by step</h2>
+      <p class="small muted">${d.pen}.</p>
       <ol class="steps">${d.steps.map(s => `<li>${s}</li>`).join("")}</ol>
-      <p class="small">Outline only. Always follow the <a href="${d.leaflet}" target="_blank" rel="noopener">official patient leaflet</a> that came with your pen.</p></div>
-    <div class="panel"><h2>More guides</h2><ul class="plain">${MORE_GUIDES.map(g => `<li><span>${g}</span><span class="pill hold">Soon</span></li>`).join("")}</ul></div>`;
+      <p class="small">Outline only. Always follow the <a href="${d.leaflet}" target="_blank" rel="noopener">official patient leaflet</a> that came with your pen.</p></div>`;
   },
 
   forum: () => {

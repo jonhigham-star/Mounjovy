@@ -29,7 +29,7 @@ exports.handler = async event => {
         db("posts?status=in.(hold,flag)&select=id,username,drug,topic,parent_id,body,status,reason,created_at&order=created_at.desc&limit=200"),
         db("settings?id=eq.1&select=*"),
         emails(),
-        db("videos?select=drug,dose,youtube"),
+        db("guides?select=id,title,youtube&order=created_at.asc"),
         db("posts?status=eq.ok&select=id,username,drug,topic,parent_id,body,created_at&order=created_at.desc&limit=50")
       ]);
       return json(200, {
@@ -60,12 +60,15 @@ exports.handler = async event => {
       return json(200, { ok: true });
     }
     if (b.action === "video") {
-      const where = `videos?drug=eq.${encodeURIComponent(b.drug)}&dose=eq.${encodeURIComponent(b.dose)}`;
-      if (!b.drug || !b.dose) return json(400, { error: "Choose a medicine and dose." });
-      if (!b.youtube) { await db(where, { method: "DELETE" }); return json(200, { ok: true }); }
-      if (!/^[A-Za-z0-9_-]{11}$/.test(b.youtube)) return json(400, { error: "That doesn't look like a YouTube link." });
-      await db("videos", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-        body: JSON.stringify({ drug: b.drug, dose: b.dose, youtube: b.youtube }) });
+      if (b.remove) {
+        if (!b.id) return json(400, { error: "Choose a video to remove." });
+        await db(`guides?id=eq.${encodeURIComponent(b.id)}`, { method: "DELETE" });
+        return json(200, { ok: true });
+      }
+      const title = String(b.title || "").trim().slice(0, 120);
+      if (!title) return json(400, { error: "Give the video a title." });
+      if (!/^[A-Za-z0-9_-]{11}$/.test(b.youtube || "")) return json(400, { error: "That doesn't look like a YouTube link." });
+      await db("guides", { method: "POST", body: JSON.stringify({ title, youtube: b.youtube }) });
       return json(200, { ok: true });
     }
     if (b.action === "setting") {

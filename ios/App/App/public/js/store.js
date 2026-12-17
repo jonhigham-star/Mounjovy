@@ -103,7 +103,7 @@ async function live(cfg) {
     async ask(question, history) { return (await api("assistant", { question, history })).answer; },
     async subscribe() { const { url } = await api("checkout", { origin: location.origin }); location.href = url; },
     async unsubscribe() { const { url } = await api("checkout", { origin: location.origin, portal: true }); location.href = url; },
-    async videos() { return ok(await sb.from("videos").select("drug,dose,youtube")); },
+    async videos() { return ok(await sb.from("guides").select("id,title,youtube").order("created_at")); },
     async admin(body) { return api("admin", body); }
   };
 }
@@ -139,21 +139,22 @@ function demo() {
       if (b.action === "post") { const p = S.posts.find(p => String(p.id) === String(b.id)); if (p) p.status = b.status; }
       if (b.action === "setting") { if ("require_approval" in b) S.require_approval = b.require_approval; if ("free_access" in b) S.free_access = b.free_access; if ("assistant_enabled" in b) S.assistant_enabled = b.assistant_enabled; }
       if (b.action === "video") {
-        S.videos = (S.videos || []).filter(v => !(v.drug === b.drug && v.dose === b.dose));
-        if (b.youtube) S.videos.push({ drug: b.drug, dose: b.dose, youtube: b.youtube });
+        S.videos = (S.videos || []).filter(v => v.title);
+        if (b.remove) S.videos = S.videos.filter(v => String(v.id) !== String(b.id));
+        else if (b.title && b.youtube) S.videos.push({ id: "g" + Date.now(), title: b.title, youtube: b.youtube });
       }
       save();
       return {
         members: [{ id: "me", username: S.user, email: "", drug: S.drug, dose: S.dose, subscribed: S.subscribed, approved: true, is_owner: true, created_at: new Date().toISOString() }, ...S.members],
         posts: S.posts.filter(p => p.status === "hold" || p.status === "flag").map(p => ({ ...p, created_at: p.created_at || null })),
         recent: S.posts.filter(p => p.status === "ok").map(p => ({ ...p, topic: p.topic || "general" })),
-        videos: S.videos || [],
+        videos: (S.videos || []).filter(v => v.title),
         require_approval: !!S.require_approval,
         free_access: S.free_access !== false,
         assistant_enabled: S.assistant_enabled !== false
       };
     },
-    async videos() { return S.videos || []; },
+    async videos() { return (S.videos || []).filter(v => v.title); },
     async saveProfile(p) { Object.assign(S, p); save(); },
     async logs() { return S.logs; },
     async addLog(dose, site) { S.logs.unshift({ taken_at: new Date().toISOString(), dose, site }); save(); },

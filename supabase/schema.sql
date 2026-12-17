@@ -146,3 +146,16 @@ create or replace function public.app_flags() returns json language sql stable s
   $$ select json_build_object(
        'free_access', (select free_access from settings where id = 1),
        'assistant_enabled', (select assistant_enabled from settings where id = 1)) $$;
+
+-- Guide videos: one list shown to every member on the Guides tab, managed from the admin page.
+create table if not exists public.guides (
+  id bigint generated always as identity primary key,
+  title text not null check (char_length(title) between 1 and 120),
+  youtube text not null check (youtube ~ '^[A-Za-z0-9_-]{11}$'),
+  created_at timestamptz not null default now()
+);
+alter table public.guides enable row level security;
+drop policy if exists "members read guides" on public.guides;
+create policy "members read guides" on public.guides for select to authenticated using (true);
+revoke insert, update, delete on public.guides from anon, authenticated;
+grant select on public.guides to authenticated;
