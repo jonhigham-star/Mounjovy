@@ -41,6 +41,7 @@ body{padding:0}
 section.feat{padding:72px 0}
 .feat h2{font-size:clamp(26px,3.6vw,36px);margin-bottom:28px;max-width:20ch}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+@media (min-width:760px){.grid{grid-template-columns:repeat(3,1fr)}}
 .grid .panel{gap:8px}
 .grid .topic-ic{margin-bottom:6px}
 .safe{background:var(--surface);border-radius:28px;padding:28px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
@@ -65,7 +66,7 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:13px;display:flex;flex-d
     <div class="hero-grid">
       <div class="hero-copy">
         <h1>Your weekly pen, made simple.</h1>
-        <p class="lead">The companion app for people already prescribed a weekly weight management pen. Track every dose, see how to use your pen, and talk to people on the same journey.</p>
+        <p class="lead">The companion app for people already prescribed a weekly weight management pen. Track every dose, watch your progress build, see how to use your pen, and talk to people on the same journey.</p>
         <div class="stores">
           <a class="store" id="iosLink" aria-disabled="true"><small>Coming soon to the</small><strong>App Store</strong></a>
           <a class="store" id="androidLink" aria-disabled="true"><small>Coming soon to</small><strong>Google Play</strong></a>
@@ -74,7 +75,7 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:13px;display:flex;flex-d
       </div>
       <div class="phones" aria-hidden="true">
         <div class="phone a"><img src="img/screen-home.jpg" alt="" width="780" height="1328"></div>
-        <div class="phone b"><img src="img/screen-forum.jpg" alt="" width="780" height="1328"></div>
+        <div class="phone b"><img src="img/screen-progress.jpg" alt="" width="780" height="1328"></div>
       </div>
     </div>
   </div>
@@ -84,10 +85,15 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:13px;display:flex;flex-d
   <section class="feat">
     <h2>Everything for pen day, in your pocket.</h2>
     <div class="grid">
-      <div class="panel"><span class="topic-ic" aria-hidden="true">T</span><h3 style="margin:0;font:600 18px var(--display)">Tracker</h3><p class="muted">Log each injection and rotate sites. Chart your weight with every dose change marked, and note side effects.</p></div>
+      <div class="panel"><span class="topic-ic" aria-hidden="true">T</span><h3 style="margin:0;font:600 18px var(--display)">Injection tracker</h3><p class="muted">Log each dose in one tap and see when your next pen day is. Logged one by mistake? Remove it.</p></div>
+      <div class="panel"><span class="topic-ic" aria-hidden="true">S</span><h3 style="margin:0;font:600 18px var(--display)">Site rotation</h3><p class="muted">Pick where you injected and the app suggests where to go next, so you are not using the same spot each week.</p></div>
+      <div class="panel"><span class="topic-ic" aria-hidden="true">P</span><h3 style="margin:0;font:600 18px var(--display)">Progress chart</h3><p class="muted">Add your weight in kg, stones or pounds and watch the chart build, with every dose change marked on it.</p></div>
+      <div class="panel"><span class="topic-ic" aria-hidden="true">C</span><h3 style="margin:0;font:600 18px var(--display)">Check-ins</h3><p class="muted">Note side effects as you go and see how they line up with each dose. Share a progress picture when you want to.</p></div>
       <div class="panel"><span class="topic-ic" aria-hidden="true">G</span><h3 style="margin:0;font:600 18px var(--display)">Guides</h3><p class="muted">Step-by-step video guides matched to your pen and your dose. Free for every member.</p></div>
-      <div class="panel"><span class="topic-ic" aria-hidden="true">F</span><h3 style="margin:0;font:600 18px var(--display)">Forum</h3><p class="muted">Eleven topics, from your first week to maintenance. Every post is checked before it shows.</p></div>
-      <div class="panel"><span class="topic-ic" aria-hidden="true">A</span><h3 style="margin:0;font:600 18px var(--display)">AI assistant</h3><p class="muted">Plain-English answers from the official patient leaflet, day or night. Anything urgent is passed to a person.</p></div>
+      <div class="panel"><span class="topic-ic" aria-hidden="true">F</span><h3 style="margin:0;font:600 18px var(--display)">Forum</h3><p class="muted">Eleven topics, from your first week to maintenance. Start a post, open one and reply. Every post is checked before it shows.</p></div>
+      <div class="panel"><span class="topic-ic" aria-hidden="true">R</span><h3 style="margin:0;font:600 18px var(--display)">Report and block</h3><p class="muted">Report any post in one tap and block anyone you would rather not hear from. Reported posts come down while we review them.</p></div>
+      <div class="panel"><span class="topic-ic" aria-hidden="true">D</span><h3 style="margin:0;font:600 18px var(--display)">Your data, your call</h3><p class="muted">No adverts and no tracking. Delete your account and everything in it from inside the app, any time.</p></div>
+      <div class="panel"><span class="topic-ic" aria-hidden="true">A</span><h3 style="margin:0;font:600 18px var(--display)">AI assistant</h3><p class="muted">Coming soon. Plain-English answers from the official patient leaflet, day or night.</p></div>
     </div>
   </section>
 
