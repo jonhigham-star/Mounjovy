@@ -1,6 +1,7 @@
 // Forum posting. Every post is checked by AI before it is saved.
 // ok = shown, hold = hidden until the owner approves, flag = hidden and marked serious.
 const { env, json, preflight, getUser, getProfile, db, claude } = require("../lib/common.js");
+const TOPIC_IDS = require("../lib/topics.js");
 
 const SYSTEM = `You moderate a peer-support forum for adults on prescribed weight loss injections. Classify one post.
 
@@ -20,7 +21,7 @@ async function notifyOwner(post) {
     body: JSON.stringify({
       from: env.ALERT_FROM || "Mounjovy <onboarding@resend.dev>", to: env.OWNER_EMAIL,
       subject: `Mounjovy: post ${post.status === "flag" ? "flagged" : "held"} (${post.reason})`,
-      text: `User: ${post.username}\nForum: ${post.drug}\nReason: ${post.reason}\n\n${post.body}\n\nOpen the app, More tab, to approve or remove it.`
+      text: `User: ${post.username}\nTopic: ${post.topic}\nReason: ${post.reason}\n\n${post.body}\n\nOpen the app, More tab, to approve or remove it.`
     })
   }).catch(() => {});
 }
@@ -35,7 +36,9 @@ exports.handler = async event => {
     if (!profile.subscribed) return json(402, { error: "The forum is for subscribers." });
     if (!profile.drug) return json(400, { error: "Choose your medicine first." });
 
-    const body = String(JSON.parse(event.body || "{}").body || "").trim().slice(0, 1000);
+    const input = JSON.parse(event.body || "{}");
+    const body = String(input.body || "").trim().slice(0, 1000);
+    const topic = TOPIC_IDS.includes(input.topic) ? input.topic : "general";
     if (!body) return json(400, { error: "Write something first." });
 
     // If the check fails for any reason, hold the post rather than show it.
@@ -46,7 +49,7 @@ exports.handler = async event => {
       if (["ok", "hold", "flag"].includes(v.status)) verdict = { status: v.status, reason: String(v.reason || "").slice(0, 120) };
     } catch (e) { console.error(e); }
 
-    const post = { user_id: user.id, username: profile.username, drug: profile.drug, body, status: verdict.status, reason: verdict.reason };
+    const post = { user_id: user.id, username: profile.username, drug: profile.drug, topic, body, status: verdict.status, reason: verdict.reason };
     await db("posts", { method: "POST", body: JSON.stringify(post) });
     if (verdict.status !== "ok") await notifyOwner(post);
     return json(200, { status: verdict.status });

@@ -1,5 +1,5 @@
 import { CONFIG } from "./config.js";
-import { DRUGS, SITES, VIDEOS, MORE_GUIDES } from "./data.js";
+import { DRUGS, SITES, VIDEOS, MORE_GUIDES, TOPICS } from "./data.js";
 import { makeStore } from "./store.js";
 
 const $ = id => document.getElementById(id);
@@ -7,7 +7,8 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const fmt = d => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
-let D = { logs: [], posts: [], flagged: [], videos: [] };
+let D = { logs: [], posts: [], flagged: [], videos: [], counts: {} };
+let topic = null;
 
 const hero = (drug, dose, last, site, pop) => {
   const since = last ? Math.floor((Date.now() - last) / 864e5) : 0, left = last ? Math.max(0, 7 - since) : null;
@@ -74,10 +75,16 @@ const V = {
     <div class="panel"><h2>More guides</h2><ul class="plain">${MORE_GUIDES.map(g => `<li><span>${g}</span><span class="pill hold">Soon</span></li>`).join("")}</ul></div>`;
   },
 
-  forum: () => !P.subscribed ? `<h1>Forum</h1>${note()}` + paywall("The forum") : `<h1>${esc(P.drug)} forum</h1>${note()}
-    <div class="note info">Every post is checked before it shows. Share your experience, not medical advice.</div>
-    <form class="panel" id="postForm"><label for="postText">Ask or share something</label><textarea id="postText" rows="3" required maxlength="1000"></textarea><button class="primary">Post</button></form>
-    ${D.posts.map(p => `<div class="panel"><p class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</p><p>${esc(p.body)}</p></div>`).join("") || `<p class="muted">No posts yet. Be the first.</p>`}`,
+  forum: () => {
+    if (!P.subscribed) return `<h1>Forum</h1>${note()}` + paywall("The forum");
+    const t = TOPICS.find(t => t.id === topic);
+    if (!t) return `<h1>Forum</h1><p class="muted">Pick a topic to read and post.</p>${note()}
+      ${TOPICS.map(t => `<button class="topic" data-go="forum-${t.id}"><span class="topic-ic" aria-hidden="true">${t.name[0]}</span><span class="topic-tx"><strong>${t.name}</strong><span class="small muted">${t.about}</span></span><span class="pill">${D.counts[t.id] || 0}</span></button>`).join("")}`;
+    return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}
+      <form class="panel" id="postForm"><label for="postText">Post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea><button class="primary">Post</button>
+        <p class="small muted">Every post is checked before it shows.</p></form>
+      ${D.posts.map(p => `<div class="panel"><div class="row between"><p class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</p>${p.drug ? `<span class="pill">${esc(p.drug)}</span>` : ""}</div><p>${esc(p.body)}</p></div>`).join("") || `<p class="muted">No posts in this topic yet. Be the first.</p>`}`;
+  },
 
   assistant: () => !P.subscribed ? `<h1>Mounjovy AI assistant</h1>${note()}` + paywall("The assistant") : `<h1>Mounjovy AI assistant</h1>
     <div class="note warn">Not a pharmacist or doctor. General information from the patient leaflet only. In an emergency call 999.</div>${note()}
@@ -101,7 +108,9 @@ const V = {
 };
 
 async function render() {
-  let r = (location.hash || "").slice(1);
+  const h = (location.hash || "").slice(1);
+  topic = h.startsWith("forum-") ? h.slice(6) : null;
+  let r = h.startsWith("forum") ? "forum" : h;
   try {
     if (!(await store.signedIn())) { P = null; r = "welcome"; }
     else {
@@ -110,11 +119,11 @@ async function render() {
       else if (!P.drug || !P.dose || r === "setup") r = "setup"; else if (!V[r] || r === "welcome" || r === "pending") r = "home";
       if (r === "home") D.logs = await store.logs();
       if (r === "guides") D.videos = await store.videos().catch(() => []);
-      if (r === "forum" && P.subscribed) D.posts = await store.posts(P.drug);
+      if (r === "forum" && P.subscribed) { if (topic) D.posts = await store.posts(topic); else D.counts = await store.topicCounts(); }
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
     }
   } catch (e) { notice = e.message; if (!P) r = "welcome"; }
-  $("view").classList.toggle("enter", r !== lastR); lastR = r;
+  $("view").classList.toggle("enter", r + (topic || "") !== lastR); lastR = r + (topic || "");
   $("view").innerHTML = V[r]();
   justLogged = false;
   $("tabs").hidden = r === "welcome" || r === "setup" || r === "pending";
@@ -160,7 +169,7 @@ document.addEventListener("submit", e => {
   }
   if (e.target.id === "postForm") {
     const t = $("postText").value.trim(); if (!t) return;
-    return act(async () => { const r = await store.addPost(t); if (r.status !== "ok") notice = "Thanks. Your post is being reviewed before it appears."; });
+    return act(async () => { const r = await store.addPost(t, topic || "general"); if (r.status !== "ok") notice = "Thanks. Your post is being reviewed before it appears."; });
   }
   if (e.target.id === "askForm") { const q = $("askText").value.trim(); if (q) ask(q); }
 });

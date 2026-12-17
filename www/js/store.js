@@ -35,11 +35,15 @@ async function live(cfg) {
     async logs() { return ok(await sb.from("logs").select("*").order("taken_at", { ascending: false }).limit(20)); },
     async addLog(dose, site) { ok(await sb.from("logs").insert({ user_id: await uid(), dose, site })); },
     async deleteLog(log) { if (log) ok(await sb.from("logs").delete().eq("id", log.id)); },
-    async posts(drug) {
-      return ok(await sb.from("posts").select("id,username,body,created_at").eq("drug", drug).eq("status", "ok")
-        .order("created_at", { ascending: false }).limit(50));
+    async posts(topic) {
+      return ok(await sb.from("posts").select("id,username,drug,body,created_at").eq("topic", topic).eq("status", "ok")
+        .order("created_at", { ascending: false }).limit(100));
     },
-    async addPost(body) { return api("moderate", { body }); },
+    async topicCounts() {
+      const rows = ok(await sb.from("posts").select("topic").eq("status", "ok").limit(1000));
+      return rows.reduce((c, r) => (c[r.topic] = (c[r.topic] || 0) + 1, c), {});
+    },
+    async addPost(body, topic) { return api("moderate", { body, topic }); },
     async flagged() {
       return ok(await sb.from("posts").select("*").in("status", ["hold", "flag"]).order("created_at", { ascending: false }));
     },
@@ -56,9 +60,9 @@ async function live(cfg) {
 function demo() {
   const KEY = "mounjovy-demo";
   let S = { user: null, drug: null, dose: null, subscribed: false, logs: [], posts: [
-    { id: 1, username: "example_user_1", drug: "Mounjaro", body: "Week 3 and the nausea has eased a lot. Smaller meals helped me.", status: "ok" },
-    { id: 2, username: "example_user_2", drug: "Wegovy", body: "Anyone else get a bit of redness where they inject?", status: "ok" },
-    { id: 3, username: "example_user_3", drug: "Mounjaro", body: "Post offering to sell an unlicensed product.", status: "flag", reason: "Selling medicines" }
+    { id: 1, username: "example_user_1", drug: "Mounjaro", topic: "side-effects", body: "Week 3 and the nausea has eased a lot. Smaller meals helped me.", status: "ok" },
+    { id: 2, username: "example_user_2", drug: "Wegovy", topic: "injection-day", body: "Anyone else get a bit of redness where they inject?", status: "ok" },
+    { id: 3, username: "example_user_3", drug: "Mounjaro", topic: "general", body: "Post offering to sell an unlicensed product.", status: "flag", reason: "Selling medicines" }
   ] };
   try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s) S = s; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -90,6 +94,7 @@ function demo() {
       return {
         members: [{ id: "me", username: S.user, email: "", drug: S.drug, dose: S.dose, subscribed: S.subscribed, approved: true, is_owner: true, created_at: new Date().toISOString() }, ...S.members],
         posts: S.posts.filter(p => p.status === "hold" || p.status === "flag").map(p => ({ ...p, created_at: p.created_at || null })),
+        recent: S.posts.filter(p => p.status === "ok").map(p => ({ ...p, topic: p.topic || "general" })),
         videos: S.videos || [],
         require_approval: !!S.require_approval
       };
@@ -99,10 +104,11 @@ function demo() {
     async logs() { return S.logs; },
     async addLog(dose, site) { S.logs.unshift({ taken_at: new Date().toISOString(), dose, site }); save(); },
     async deleteLog(log) { if (log) { S.logs = S.logs.filter(l => l.taken_at !== log.taken_at); save(); } },
-    async posts(drug) { return S.posts.filter(p => p.status === "ok" && p.drug === drug); },
-    async addPost(body) {
+    async posts(topic) { return S.posts.filter(p => p.status === "ok" && (p.topic || "general") === topic); },
+    async topicCounts() { return S.posts.filter(p => p.status === "ok").reduce((c, p) => { const t = p.topic || "general"; c[t] = (c[t] || 0) + 1; return c; }, {}); },
+    async addPost(body, topic) {
       const risky = /\b(sell|selling|buy|reta|retatrutide|double|dm me)\b/i.test(body);
-      S.posts.unshift({ id: Date.now(), username: S.user, drug: S.drug, body, status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
+      S.posts.unshift({ id: Date.now(), username: S.user, drug: S.drug, topic, body, created_at: new Date().toISOString(), status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
       save(); return { status: risky ? "hold" : "ok" };
     },
     async flagged() { return S.posts.filter(p => p.status === "hold" || p.status === "flag"); },

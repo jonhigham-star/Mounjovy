@@ -25,12 +25,13 @@ create table public.posts (
   user_id uuid not null references auth.users on delete cascade,
   username text not null,
   drug text not null,
+  topic text not null default 'general',
   body text not null check (char_length(body) <= 1000),
   status text not null check (status in ('ok','hold','flag','removed')),
   reason text,
   created_at timestamptz not null default now()
 );
-create index posts_feed on public.posts (drug, status, created_at desc);
+create index posts_feed on public.posts (topic, status, created_at desc);
 
 -- One row of app settings, changed from the admin page. Only the server can read or write it.
 create table public.settings (

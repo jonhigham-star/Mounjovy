@@ -1,6 +1,7 @@
 import { CONFIG } from "./config.js";
 import { makeStore } from "./store.js";
-import { DRUGS, ytId } from "./data.js";
+import { DRUGS, TOPICS, ytId } from "./data.js";
+const tname = id => (TOPICS.find(t => t.id === id) || { name: "General chat" }).name;
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -29,8 +30,11 @@ const dash = () => {
   <div class="panel"><label class="switch" for="reqApproval"><input type="checkbox" id="reqApproval" ${O.require_approval ? "checked" : ""}> New members need my approval before they can use the app</label>
     <p class="small muted">Off: people can use the app as soon as they sign up. On: they wait until you approve them below. You can suspend anyone at any time either way.</p></div>
   <div class="panel"><h2>Posts to review</h2>
-    ${O.posts.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Held")}</strong> · ${esc(p.username)} · ${esc(p.drug)} forum · ${day(p.created_at)}<br>${esc(p.body)}
+    ${O.posts.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Held")}</strong> · ${esc(p.username)} · ${esc(tname(p.topic))} · ${day(p.created_at)}<br>${esc(p.body)}
       <div class="row" style="margin-top:8px"><button data-post="${esc(p.id)}" data-status="ok">Approve</button><button data-post="${esc(p.id)}" data-status="removed">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting. Posts the AI check holds or flags appear here.</p>`}</div>
+  <div class="panel"><h2>Live forum posts</h2><p class="small muted">The latest posts showing in the forum. Remove takes a post down straight away.</p>
+    ${(O.recent || []).map(p => `<div class="note info"><strong>${esc(tname(p.topic))}</strong> · ${esc(p.username)} · ${day(p.created_at)}<br>${esc(p.body)}
+      <div class="row" style="margin-top:8px"><button data-post="${esc(p.id)}" data-status="removed">Remove</button></div></div>`).join("") || `<p class="muted">No posts yet.</p>`}</div>
   <div class="panel"><h2>Guide videos</h2>
     <p class="small muted">Paste a YouTube link for each dose and press Save. Clear the box and save to take a video down. Only add videos you own or have permission to show.</p>
     ${Object.keys(DRUGS).map(dr => `<h3 style="margin:8px 0 0">${dr}</h3>` + DRUGS[dr].doses.map((ds, i) => {

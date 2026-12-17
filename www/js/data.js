@@ -45,3 +45,18 @@ export const ytId = s => {
   const m = s.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{11})/);
   return m ? m[1] : "";
 };
+
+// Forum topics. Ids must match netlify/lib/topics.js.
+export const TOPICS = [
+  { id: "just-starting", name: "Just starting", about: "Your first weeks and what to expect" },
+  { id: "injection-day", name: "Injection day", about: "Using the pen, injection sites and routines" },
+  { id: "side-effects", name: "Side effects", about: "How you're feeling and what has helped you" },
+  { id: "food-appetite", name: "Food and appetite", about: "Meals, protein, hydration and cravings" },
+  { id: "moving-up", name: "Moving up a dose", about: "Experiences of changing dose with your prescriber" },
+  { id: "exercise-energy", name: "Exercise and energy", about: "Staying active and keeping your strength" },
+  { id: "wins", name: "Wins and progress", about: "Milestones, big and small" },
+  { id: "plateaus", name: "Plateaus and motivation", about: "Slow weeks and keeping going" },
+  { id: "travel-storage", name: "Travel and storage", about: "Holidays, flights and keeping your pen cold" },
+  { id: "maintenance", name: "Maintenance and coming off", about: "Life at your goal and what comes next" },
+  { id: "general", name: "General chat", about: "Everything else" }
+];

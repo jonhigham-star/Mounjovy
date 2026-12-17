@@ -24,16 +24,18 @@ exports.handler = async event => {
 
     const b = JSON.parse(event.body || "{}");
     if (b.action === "overview") {
-      const [members, posts, settings, mail, videos] = await Promise.all([
+      const [members, posts, settings, mail, videos, recent] = await Promise.all([
         db("profiles?select=id,username,drug,dose,subscribed,approved,is_owner,created_at&order=created_at.desc&limit=500"),
-        db("posts?status=in.(hold,flag)&select=id,username,drug,body,status,reason,created_at&order=created_at.desc&limit=200"),
+        db("posts?status=in.(hold,flag)&select=id,username,drug,topic,body,status,reason,created_at&order=created_at.desc&limit=200"),
         db("settings?id=eq.1&select=require_approval"),
         emails(),
-        db("videos?select=drug,dose,youtube")
+        db("videos?select=drug,dose,youtube"),
+        db("posts?status=eq.ok&select=id,username,drug,topic,body,created_at&order=created_at.desc&limit=50")
       ]);
       return json(200, {
         members: members.map(m => ({ ...m, email: mail[m.id] || "" })),
         posts,
+        recent,
         videos,
         require_approval: !!settings[0]?.require_approval
       });
