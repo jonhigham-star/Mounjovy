@@ -3,9 +3,8 @@
 export const CONFIG = {
   SUPABASE_URL: "",
   SUPABASE_ANON_KEY: "",
-  // Leave empty on the website. In the App Store build, set to the site address,
-  // for example "https://mounjovy.netlify.app".
-  API_BASE: "",
+  // Empty on the website. Inside the iPhone and Android apps it points at the live site.
+  API_BASE: location.protocol === "capacitor:" ? "https://mounjovy.com" : "",
   // Shown on the subscribe screen, for example "£4.99 a month".
   PRICE_LABEL: "£9.99 a month",
   // Registered pharmacy partners. Keep empty until a regulatory adviser has approved
