@@ -159,3 +159,5 @@ drop policy if exists "members read guides" on public.guides;
 create policy "members read guides" on public.guides for select to authenticated using (true);
 revoke insert, update, delete on public.guides from anon, authenticated;
 grant select on public.guides to authenticated;
+revoke all on public.settings from anon, authenticated;
+revoke all on public.logs, public.checkins, public.blocks, public.posts, public.profiles, public.guides, public.videos, public.reports from anon;
