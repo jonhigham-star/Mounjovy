@@ -47,6 +47,10 @@ exports.handler = async event => {
       parent_id = parent.id; topic = parent.topic;
     }
     if (!body) return json(400, { error: "Write something first." });
+    // Limit how fast one member can post, to stop spam and runaway costs.
+    const since = new Date(Date.now() - 3600e3).toISOString();
+    const recent = await db(`posts?select=id&user_id=eq.${user.id}&created_at=gte.${encodeURIComponent(since)}&limit=21`);
+    if (recent.length > 20) return json(429, { error: "You're posting very quickly. Try again in a little while." });
 
     // If the check fails for any reason, hold the post rather than show it.
     let verdict = { status: "hold", reason: "Automatic check unavailable" };

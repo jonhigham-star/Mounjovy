@@ -13,7 +13,7 @@ const noTable = e => e.code === "PGRST205" || e.code === "42P01" || /checkins/.t
 
 /* ---------- Live: Supabase + server functions ---------- */
 async function live(cfg) {
-  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
+  const { createClient } = await import("./vendor/supabase.js");
   const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   const session = async () => (await sb.auth.getSession()).data.session;
   const uid = async () => (await session())?.user.id;
