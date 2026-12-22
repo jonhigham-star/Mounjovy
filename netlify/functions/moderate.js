@@ -22,7 +22,7 @@ async function notifyOwner(post) {
     body: JSON.stringify({
       from: env.ALERT_FROM || "Mounjovy <onboarding@resend.dev>", to: env.OWNER_EMAIL,
       subject: `Mounjovy: post ${post.status === "flag" ? "flagged" : "held"} (${post.reason})`,
-      text: `User: ${post.username}\nTopic: ${post.topic}\nReason: ${post.reason}\n\n${post.body}\n\nOpen the app, More tab, to approve or remove it.`
+      text: `User: ${post.username}\nSection: ${post.topic}\n${post.title ? `Topic: ${post.title}\n` : ""}Reason: ${post.reason}\n\n${post.body}\n\nOpen the app, More tab, to approve or remove it.`
     })
   }).catch(() => {});
 }
@@ -48,6 +48,9 @@ exports.handler = async event => {
       parent_id = parent.id; topic = parent.topic;
     }
     if (!body) return json(400, { error: "Write something first." });
+    // A new topic needs a title. Older copies of the app don't send one, so the first words stand in for it.
+    const tidy = s => String(s || "").replace(/\s+/g, " ").trim();
+    const title = parent_id ? null : tidy(input.title).slice(0, 80) || (tidy(body).length > 60 ? tidy(body).slice(0, 59) + "…" : tidy(body));
     // Limit how fast one member can post, to stop spam and runaway costs.
     const since = new Date(Date.now() - 3600e3).toISOString();
     const recent = await db(`posts?select=id&user_id=eq.${user.id}&created_at=gte.${encodeURIComponent(since)}&limit=21`);
@@ -61,16 +64,16 @@ exports.handler = async event => {
     // If the check fails for any reason, hold the post rather than show it.
     let verdict = { status: "hold", reason: profile.ai_forum_at ? "Automatic check unavailable" : "Member chose a person to check it" };
     if (profile.ai_forum_at) try {
-      const raw = await claude(SYSTEM, [{ role: "user", content: `POST:\n${body}` }], 2000);
+      const raw = await claude(SYSTEM, [{ role: "user", content: title ? `TITLE: ${title}\nPOST:\n${body}` : `POST:\n${body}` }], 2000);
       const v = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
       if (["ok", "hold", "flag"].includes(v.status)) verdict = { status: v.status, reason: String(v.reason || "").slice(0, 120) };
     } catch (e) { console.error(e); }
 
-    const post = { user_id: user.id, username: profile.username, drug: profile.drug, topic, parent_id, body, status: verdict.status, reason: verdict.reason };
+    const post = { user_id: user.id, username: profile.username, drug: profile.drug, topic, parent_id, title, body, status: verdict.status, reason: verdict.reason };
     const saved = (await db("posts", { method: "POST", body: JSON.stringify(post) }))[0];
     if (verdict.status !== "ok") await notifyOwner(post);
     else if (parent_id) await notifyReply(saved.id);
-    return json(200, { status: verdict.status });
+    return json(200, { status: verdict.status, id: saved?.id ?? null });
   } catch (e) {
     console.error(e);
     return json(500, { error: "Could not post right now. Try again shortly." });

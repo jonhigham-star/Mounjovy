@@ -65,16 +65,35 @@ const phonePanel = () => { const p = phone.prefs(), i = phoneInfo; return `<div 
       <label for="setTime">Remind me at</label><input type="time" id="setTime" value="${esc(p.time)}" required>
       <label class="check" for="setEve"><input type="checkbox" id="setEve" ${p.eve ? "checked" : ""}><span>Remind me the day before as well</span></label>
       ${i.due ? "" : `<p class="small muted">Log your first injection and your reminders start from there.</p>`}` : ""}
-      <label class="check" for="setReplies"><input type="checkbox" id="setReplies" ${p.replies ? "checked" : ""}><span><strong>Forum replies</strong><br>A notification when someone replies to a post you started.</span></label>
+      <label class="check" for="setReplies"><input type="checkbox" id="setReplies" ${p.replies ? "checked" : ""}><span><strong>Forum replies</strong><br>A notification when someone replies in a topic you started.</span></label>
       <label class="check" for="setVideos"><input type="checkbox" id="setVideos" ${p.videos ? "checked" : ""}><span><strong>New guide videos</strong><br>A notification when a new video is added to Guides.</span></label>
       <label class="check" for="setLock"><input type="checkbox" id="setLock" ${p.lock ? "checked" : ""}><span><strong>App lock</strong><br>Ask for ${esc(i.lock)} when the app is opened, or after a minute away from it.</span></label>
       <p class="small muted">Reminders and the app lock stay on this phone. Notifications never name your medicine or show what anyone wrote.</p></div>`; };
 
 // Offered once on the Forum and Guides tabs of the phone app.
-const alertNudge = () => { const p = phone.prefs(); return phone.isPhone() && !p.replies && !p.videos && !p.askedAlerts ? `<div class="panel"><h2>Get told what's new</h2><p class="muted">Get a notification when someone replies to a post you started, or when a new guide video is added.</p>
+const alertNudge = () => { const p = phone.prefs(); return phone.isPhone() && !p.replies && !p.videos && !p.askedAlerts ? `<div class="panel"><h2>Get told what's new</h2><p class="muted">Get a notification when someone replies in a topic you started, or when a new guide video is added.</p>
   <div class="row"><button class="primary" id="alertsOn">Turn on</button><button id="alertsNo">Not now</button></div></div>` : ""; };
 
-const forumBar = up => `<div class="fbar"><button class="small" id="fBack" ${at > 0 ? "" : "disabled"}>‹ Back</button><button class="small" id="fNext" ${at < trail.length - 1 ? "" : "disabled"}>Forward ›</button>${up ? `<button class="small up" data-go="forum">All topics</button>` : ""}</div>`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const seen = p => !D.blocks.some(b => b.blocked_id === p.user_id);
+// Posts from before topics had titles use their first words.
+const titleOf = p => p.title || (p.body.length > 60 ? p.body.slice(0, 59).trimEnd() + "…" : p.body);
+let creating = false, draft = {};
+const clock = d => { const x = new Date(d); return (x.toDateString() === new Date().toDateString() ? "" : fmtS(x) + ", ") + x.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
+// The chat: the first message, then everyone's replies. Yours sit on the right.
+const messages = () => [D.thread.post, ...D.thread.replies.filter(seen)].map(m => { const me = m.user_id === P.id; return `<div class="bubble${me ? " mine" : ""}"><p class="small who"><strong>${me ? "You" : esc(m.username)}</strong>${m.drug ? ` · ${esc(m.drug)}` : ""}${m.created_at ? " · " + clock(m.created_at) : ""}</p><p>${esc(m.body).replace(/\n/g, "<br>")}</p>${m.user_id && !me ? `<div class="row postacts"><button class="linkbtn" data-report="${esc(m.id)}">Report</button><button class="linkbtn" data-block="${esc(m.user_id)}" data-name="${esc(m.username)}">Block</button></div>` : ""}</div>`; }).join("");
+// While a topic is open, new messages appear by themselves without disturbing anything being typed.
+setInterval(async () => {
+  const id = postId; if (!id || document.hidden || !D.thread || !$("msgs")) return;
+  try {
+    const th = await store.thread(id); if (!th || id !== postId || !$("msgs")) return;
+    const key = x => [x.post, ...x.replies].map(m => m.id).join(); if (key(th) === key(D.thread)) return;
+    const end = $("msgs").getBoundingClientRect().bottom, low = end <= innerHeight; D.thread = th; $("msgs").innerHTML = messages();
+    if (low) scrollBy(0, $("msgs").getBoundingClientRect().bottom - end);
+  } catch (e) {}
+}, 12000);
+
+const forumBar = up => `<div class="fbar"><button class="small" id="fBack" ${at > 0 ? "" : "disabled"}>‹ Back</button><button class="small" id="fNext" ${at < trail.length - 1 ? "" : "disabled"}>Forward ›</button>${up ? `<button class="small up" data-go="forum">All sections</button>` : ""}</div>`;
 // Keeps the trail in step however someone moves: these buttons, a link, a swipe or a notification.
 function follow(h) {
   if (h === trail[at]) return;
@@ -185,31 +204,30 @@ const V = {
 
   forum: () => {
     if (!P.subscribed) return `<h1>Forum</h1>${note()}` + paywall("The forum");
-    const who = p => `<div class="row between"><p class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</p>${p.drug ? `<span class="pill">${esc(p.drug)}</span>` : ""}</div>`;
-    const acts = p => p.user_id && p.user_id !== P.id ? `<div class="row postacts"><button class="linkbtn" data-report="${esc(p.id)}">Report</button><button class="linkbtn" data-block="${esc(p.user_id)}" data-name="${esc(p.username)}">Block ${esc(p.username)}</button></div>` : "";
-    const hidden = new Set(D.blocks.map(b => b.blocked_id)), seen = p => !hidden.has(p.user_id);
-    // Level 3: one post with its replies.
+    // Level 3: one topic and the chat inside it.
     if (postId) {
       const th = D.thread, t = th && TOPICS.find(t => t.id === th.post.topic);
-      if (!th || !seen(th.post)) return `${forumBar(true)}<h1>Post not found</h1><p class="muted">This post may have been removed.</p>`;
+      if (!th || !seen(th.post)) return `${forumBar(true)}<h1>Topic not found</h1><p class="muted">This topic may have been removed.</p>`;
       const list = D.posts.filter(seen), i = list.findIndex(p => String(p.id) === String(th.post.id)), prev = list[i - 1], next = i < 0 ? null : list[i + 1];
-      return `${forumBar(true)}${t ? `<p class="small muted">In <button class="linkbtn" data-go="forum-${t.id}">${t.name}</button></p>` : ""}${note()}
-        <div class="panel post-main">${who(th.post)}<p>${esc(th.post.body)}</p>${acts(th.post)}</div>
-        <h2>${th.replies.length} ${th.replies.length === 1 ? "reply" : "replies"}</h2>
-        ${th.replies.filter(seen).map(r => `<div class="panel reply">${who(r)}<p>${esc(r.body)}</p>${acts(r)}</div>`).join("") || `<p class="muted">No replies yet. Be the first.</p>`}
-        <form class="panel" id="replyForm"><label for="replyText">Your reply</label><textarea id="replyText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea>${aiTick()}<button class="primary">Reply</button>
-          <p class="small muted">Every reply is checked before it shows.</p></form>
-        ${prev || next ? `<div class="row between"><button data-go="post-${esc(prev?.id)}" ${prev ? "" : "disabled"}>‹ Previous post</button><button data-go="post-${esc(next?.id)}" ${next ? "" : "disabled"}>Next post ›</button></div>` : ""}`;
+      return `${forumBar(true)}<div>${t ? `<p class="small muted">In <button class="linkbtn" data-go="forum-${t.id}">${t.name}</button></p>` : ""}<h1 class="ttl">${esc(titleOf(th.post))}</h1></div>${note()}
+        <div class="chat" id="msgs" role="log" aria-label="Messages">${messages()}</div>
+        <form class="panel" id="replyForm"><label for="replyText">Your message</label><textarea id="replyText" rows="2" required maxlength="1000" placeholder="Share your experience, not medical advice">${esc(draft.reply || "")}</textarea>${aiTick()}<button class="primary">Send</button>
+          <p class="small muted">Every message is checked before it shows.</p></form>
+        ${prev || next ? `<div class="row between"><button data-go="post-${esc(prev?.id)}" ${prev ? "" : "disabled"}>‹ Previous topic</button><button data-go="post-${esc(next?.id)}" ${next ? "" : "disabled"}>Next topic ›</button></div>` : ""}`;
     }
     const t = TOPICS.find(t => t.id === topic);
-    // Level 1: the topics.
-    if (!t) return `${forumBar(false)}<h1>Forum</h1><p class="muted">Pick a topic to read and post.</p>${note()}${alertNudge()}
-      ${TOPICS.map(t => `<button class="topic" data-go="forum-${t.id}"><span class="topic-ic" aria-hidden="true">${t.name[0]}</span><span class="topic-tx"><strong>${t.name}</strong><span class="small muted">${t.about}</span></span><span class="pill">${D.counts[t.id] || 0}</span></button>`).join("")}`;
-    // Level 2: the posts in one topic.
+    // Level 1: the sections.
+    if (!t) return `${forumBar(false)}<h1>Forum</h1><p class="muted">Pick a section, then join a topic or create your own.</p>${note()}${alertNudge()}
+      ${TOPICS.map(t => `<button class="topic" data-go="forum-${t.id}"><span class="topic-ic" aria-hidden="true">${t.name[0]}</span><span class="topic-tx"><strong>${t.name}</strong><span class="small muted">${t.about}</span></span><span class="pill">${plural(D.counts[t.id] || 0, "topic")}</span></button>`).join("")}`;
+    // Level 2: the topics in one section.
+    const rows = D.posts.filter(seen);
     return `${forumBar(true)}<div><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}${alertNudge()}
-      ${D.posts.filter(seen).map(p => `<button class="topic thread" data-go="post-${esc(p.id)}"><span class="topic-tx"><span class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</span><span class="excerpt">${esc(p.body.length > 140 ? p.body.slice(0, 140) + "…" : p.body)}</span></span><span class="pill">${p.replies} ${p.replies === 1 ? "reply" : "replies"}</span></button>`).join("") || `<p class="muted">No posts in this topic yet. Start the first one below.</p>`}
-      <form class="panel" id="postForm"><label for="postText">Start a new post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea>${aiTick()}<button class="primary">Post</button>
-        <p class="small muted">Every post is checked before it shows.</p></form>`;
+      ${creating ? `<form class="panel" id="postForm"><h2>Create a topic in ${t.name}</h2>
+        <label for="postTitle">Topic title</label><input id="postTitle" required maxlength="80" placeholder="What do you want to talk about?" value="${esc(draft.title || "")}">
+        <label for="postText">First message</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice">${esc(draft.body || "")}</textarea>${aiTick()}
+        <div class="row"><button class="primary">Create topic</button><button type="button" id="topicCancel">Cancel</button></div>
+        <p class="small muted">Every topic is checked before it shows.</p></form>` : `<button class="primary block" id="topicNew">Create a topic</button>`}
+      ${rows.map(p => `<button class="topic thread" data-go="post-${esc(p.id)}"><span class="topic-tx"><strong class="ttl">${esc(titleOf(p))}</strong><span class="small muted">Started by ${esc(p.username)}${p.last_at ? " · last message " + fmtS(p.last_at) : ""}</span></span><span class="pill">${plural(p.replies + 1, "message")}</span></button>`).join("") || `<p class="muted">No topics here yet. Create the first one.</p>`}`;
   },
 
   assistant: () => !P.subscribed ? `<h1>Mounjovy AI assistant</h1>${note()}` + paywall("The assistant") : !P.ai_chat_at ? `<h1>Mounjovy AI assistant</h1>${note()}
@@ -235,7 +253,7 @@ const V = {
     ${CONFIG.PARTNERS.length ? `<div class="panel"><h2>Registered pharmacy partners</h2>${CONFIG.PARTNERS.map(p => `<p><a href="${esc(p.url)}" target="_blank" rel="noopener sponsored"><strong>${esc(p.name)}</strong></a><br><span class="small muted">${esc(p.text)}</span></p>`).join("")}<p class="small muted">Paid partnership.</p></div>` : ""}
     ${P.is_owner ? `<div class="panel"><div class="row between"><h2>Owner</h2><a href="admin.html">Open admin</a></div></div>
     <div class="panel"><div class="row between"><h2>Owner view: flagged posts</h2><span class="pill">${D.flagged.length} waiting</span></div>
-      ${D.flagged.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Flagged")}</strong> · ${esc(p.username)}<br>${esc(p.body)}
+      ${D.flagged.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Flagged")}</strong> · ${esc(p.username)}<br>${p.title ? `<strong>${esc(p.title)}</strong><br>` : ""}${esc(p.body)}
         <div class="row" style="margin-top:8px"><button class="small" data-mod="ok" data-id="${esc(p.id)}">Approve</button><button class="small" data-mod="removed" data-id="${esc(p.id)}">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting.</p>`}</div>` : ""}
     <div class="panel"><p class="small">Signed in as <strong>${esc(P.username)}</strong> · Subscription: <strong>${(P.paid ?? P.subscribed) ? "active" : "none"}</strong></p>
       <div class="row">${(P.paid ?? P.subscribed) ? `<button id="unsub">Manage subscription</button>` : ""}<button id="signOut">Sign out</button></div></div>
@@ -277,7 +295,7 @@ async function render() {
   } catch (e) { notice = e.message; if (!P) r = "welcome"; }
   const key = r + (topic || "") + (postId || ""); $("view").classList.toggle("enter", key !== lastR); lastR = key;
   if (r !== "home") logging = false;
-  const now = r === "forum" ? h : r, moved = now !== page; if (moved) { if (page) spots[page] = scrollY; page = now; }
+  const now = r === "forum" ? h : r, moved = now !== page; if (moved) { if (page) spots[page] = scrollY; page = now; creating = false; draft = {}; }
   if (r === "forum") follow(h);
   $("view").innerHTML = V[r]();
   if (moved) window.scrollTo(0, (r === "forum" && spots[h]) || 0);
@@ -308,6 +326,8 @@ async function ask(q) {
 
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "topicNew") { creating = true; return render().then(() => $("postTitle")?.focus()); }
+  if (b.id === "topicCancel") { creating = false; draft = {}; return render(); }
   if (b.id === "fBack" && at > 0) return go(trail[at - 1]);
   if (b.id === "fNext" && at < trail.length - 1) return go(trail[at + 1]);
   if (b.dataset.go) return go(b.dataset.go);
@@ -382,12 +402,21 @@ document.addEventListener("submit", e => {
     });
   }
   if (e.target.id === "postForm") {
-    const t = $("postText").value.trim(); if (!t) return;
-    return act(async () => { const r = await store.addPost(t, topic || "general", null, aiOk()); if (r.status !== "ok") notice = "Thanks. Your post is being reviewed before it appears."; });
+    draft = { title: $("postTitle").value.trim(), body: $("postText").value.trim() };
+    if (!draft.title || !draft.body) { notice = "Add a title and a first message."; return render(); }
+    e.target.querySelector(".primary").disabled = true;
+    return act(async () => {
+      const r = await store.addPost(draft.body, topic || "general", null, aiOk(), draft.title);
+      creating = false; draft = {};
+      if (r.status !== "ok") notice = "Thanks. Your topic is being reviewed before it appears.";
+      else if (r.id) location.hash = "post-" + r.id;
+    });
   }
   if (e.target.id === "replyForm") {
     const t = $("replyText").value.trim(); if (!t || !D.thread) return;
-    return act(async () => { const r = await store.addPost(t, D.thread.post.topic, D.thread.post.id, aiOk()); if (r.status !== "ok") notice = "Thanks. Your reply is being reviewed before it appears."; });
+    draft = { reply: t }; e.target.querySelector(".primary").disabled = true; let ok = false;
+    return act(async () => { const r = await store.addPost(t, D.thread.post.topic, D.thread.post.id, aiOk()); draft = {}; ok = r.status === "ok"; if (!ok) notice = "Thanks. Your message is being reviewed before it appears."; })
+      .then(() => ok && $("msgs")?.lastElementChild.scrollIntoView({ block: "center" }));
   }
   if (e.target.id === "checkForm") {
     const num = id => { const el = $(id), v = el ? el.value.trim().replace(",", ".") : ""; return v === "" ? null : Number(v); };

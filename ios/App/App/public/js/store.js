@@ -11,6 +11,13 @@ const kept = {
 // True when Supabase says the check-ins table has not been created yet.
 const noTable = e => e.code === "PGRST205" || e.code === "42P01" || /checkins/.test(e.message || "") && /could not find|does not exist/i.test(e.message || "");
 
+// Topics with their message count, the one with the newest message first.
+const latestFirst = (threads, replies) => {
+  const n = {}, last = {};
+  for (const r of replies) { n[r.parent_id] = (n[r.parent_id] || 0) + 1; if (!(last[r.parent_id] > r.created_at)) last[r.parent_id] = r.created_at; }
+  return threads.map(t => ({ ...t, replies: n[t.id] || 0, last_at: last[t.id] || t.created_at })).sort((a, b) => (a.last_at || "") < (b.last_at || "") ? 1 : (a.last_at || "") > (b.last_at || "") ? -1 : 0);
+};
+
 /* ---------- Live: Supabase + server functions ---------- */
 async function live(cfg) {
   const { createClient } = await import("./vendor/supabase.js");
@@ -89,15 +96,14 @@ async function live(cfg) {
     },
     async posts(topic) {
       const [threads, replies] = await Promise.all([
-        sb.from("posts").select("id,user_id,username,drug,body,created_at").eq("topic", topic).eq("status", "ok").is("parent_id", null)
+        sb.from("posts").select("id,user_id,username,drug,title,body,created_at").eq("topic", topic).eq("status", "ok").is("parent_id", null)
           .order("created_at", { ascending: false }).limit(100),
-        sb.from("posts").select("parent_id").eq("topic", topic).eq("status", "ok").not("parent_id", "is", null).limit(2000)
+        sb.from("posts").select("parent_id,created_at").eq("topic", topic).eq("status", "ok").not("parent_id", "is", null).order("created_at", { ascending: false }).limit(2000)
       ]);
-      const n = ok(replies).reduce((c, r) => (c[r.parent_id] = (c[r.parent_id] || 0) + 1, c), {});
-      return ok(threads).map(t => ({ ...t, replies: n[t.id] || 0 }));
+      return latestFirst(ok(threads), ok(replies));
     },
     async thread(id) {
-      const post = ok(await sb.from("posts").select("id,user_id,username,drug,topic,body,created_at").eq("id", id).eq("status", "ok").maybeSingle());
+      const post = ok(await sb.from("posts").select("id,user_id,username,drug,topic,title,body,created_at").eq("id", id).eq("status", "ok").maybeSingle());
       if (!post) return null;
       const replies = ok(await sb.from("posts").select("id,user_id,username,drug,body,created_at").eq("parent_id", id).eq("status", "ok")
         .order("created_at", { ascending: true }).limit(500));
@@ -107,7 +113,7 @@ async function live(cfg) {
       const rows = ok(await sb.from("posts").select("topic").eq("status", "ok").is("parent_id", null).limit(1000));
       return rows.reduce((c, r) => (c[r.topic] = (c[r.topic] || 0) + 1, c), {});
     },
-    async addPost(body, topic, parentId, ai) { return api("moderate", { body, topic, parent_id: parentId ?? null, ai: ai === true }); },
+    async addPost(body, topic, parentId, ai, title) { return api("moderate", { body, topic, title, parent_id: parentId ?? null, ai: ai === true }); },
     async flagged() {
       return ok(await sb.from("posts").select("*").in("status", ["hold", "flag"]).order("created_at", { ascending: false }));
     },
@@ -185,18 +191,19 @@ function demo() {
     async deleteCheckin(c) { if (c) { S.checkins = (S.checkins || []).filter(k => k.id !== c.id); save(); } },
     async posts(topic) {
       const okPosts = S.posts.filter(p => p.status === "ok");
-      return okPosts.filter(p => !p.parent_id && (p.topic || "general") === topic).map(t => ({ ...t, replies: okPosts.filter(r => r.parent_id === t.id).length }));
+      return latestFirst(okPosts.filter(p => !p.parent_id && (p.topic || "general") === topic), okPosts.filter(r => r.parent_id));
     },
     async thread(id) {
       const post = S.posts.find(p => String(p.id) === String(id) && p.status === "ok");
       return post ? { post: { ...post, topic: post.topic || "general" }, replies: S.posts.filter(r => r.parent_id === post.id && r.status === "ok").reverse() } : null;
     },
     async topicCounts() { return S.posts.filter(p => p.status === "ok" && !p.parent_id).reduce((c, p) => { const t = p.topic || "general"; c[t] = (c[t] || 0) + 1; return c; }, {}); },
-    async addPost(body, topic, parentId, ai) {
+    async addPost(body, topic, parentId, ai, title) {
       if (ai) S.ai_forum = new Date().toISOString();
       const risky = /\b(sell|selling|buy|reta|retatrutide|double|dm me)\b/i.test(body);
-      S.posts.unshift({ id: Date.now(), user_id: "me", username: S.user, drug: S.drug, topic, parent_id: parentId ?? null, body, created_at: new Date().toISOString(), status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
-      save(); return { status: risky ? "hold" : "ok" };
+      const id = Date.now();
+      S.posts.unshift({ id, title: parentId ? null : title, user_id: "me", username: S.user, drug: S.drug, topic, parent_id: parentId ?? null, body, created_at: new Date().toISOString(), status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
+      save(); return { status: risky ? "hold" : "ok", id };
     },
     async flagged() { return S.posts.filter(p => p.status === "hold" || p.status === "flag"); },
     async setPostStatus(id, status) { const p = S.posts.find(p => p.id === id); if (p) p.status = status; save(); },

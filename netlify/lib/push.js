@@ -86,7 +86,7 @@ async function notifyReply(id) {
       getProfile(post.user_id)
     ]);
     if (!devices.length || blocked.length || !(await hasAccess(member))) return;
-    await send(devices, { title: "New reply to your post", body: "Someone has replied to a post you started. Tap to read it.", go: `post-${post.id}`, group: `post-${post.id}` });
+    await send(devices, { title: "New message in your topic", body: "Someone has replied in a topic you started. Tap to read it.", go: `post-${post.id}`, group: `post-${post.id}` });
   } catch (e) { console.error(e); }
 }
 // Tell every approved member who asked to know about new guide videos.

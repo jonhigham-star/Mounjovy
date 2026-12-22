@@ -37,10 +37,10 @@ const dash = () => {
     ${ai ? `<div class="note info"><strong>AI key:</strong> ${esc(ai.key)}${ai.pages.map(p => `<br><strong>${esc(p.drug)} information:</strong> ${p.ok ? "loaded" + (p.guide ? ", with the safety guide" : ", but the safety guide didn't load") : "not loading"}`).join("")}</div>` : ""}
     <div class="row"><button id="aiCheck">Check it's ready</button></div></div>
   <div class="panel"><h2>Posts to review</h2>
-    ${O.posts.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Held")}</strong> · ${esc(p.username)} · ${esc(tname(p.topic))}${p.parent_id ? " · reply" : ""} · ${day(p.created_at)}<br>${esc(p.body)}
+    ${O.posts.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Held")}</strong> · ${esc(p.username)} · ${esc(tname(p.topic))}${p.parent_id ? " · reply" : ""} · ${day(p.created_at)}<br>${p.title ? `<strong>${esc(p.title)}</strong><br>` : ""}${esc(p.body)}
       <div class="row" style="margin-top:8px"><button data-post="${esc(p.id)}" data-status="ok">Approve</button><button data-post="${esc(p.id)}" data-status="removed">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting. Posts the AI check holds or flags appear here.</p>`}</div>
   <div class="panel"><h2>Live forum posts</h2><p class="small muted">The latest posts showing in the forum. Remove takes a post down straight away.</p>
-    ${(O.recent || []).map(p => `<div class="note info"><strong>${esc(tname(p.topic))}${p.parent_id ? " · reply" : ""}</strong> · ${esc(p.username)} · ${day(p.created_at)}<br>${esc(p.body)}
+    ${(O.recent || []).map(p => `<div class="note info"><strong>${esc(tname(p.topic))}${p.parent_id ? " · reply" : ""}</strong> · ${esc(p.username)} · ${day(p.created_at)}<br>${p.title ? `<strong>${esc(p.title)}</strong><br>` : ""}${esc(p.body)}
       <div class="row" style="margin-top:8px"><button data-post="${esc(p.id)}" data-status="removed">Remove</button></div></div>`).join("") || `<p class="muted">No posts yet.</p>`}</div>
   <div class="panel"><h2>Guide videos</h2>
     <p class="small muted">Every video here shows on the Guides tab for all members, in the order added. Only add videos you own or have permission to show.</p>
@@ -50,7 +50,7 @@ const dash = () => {
     <label class="switch" for="vTell"><input type="checkbox" id="vTell" checked> Tell members with a phone notification</label>
     <div class="row" style="margin-top:8px"><button id="vAdd">Add video</button></div></div>
   <div class="panel"><h2>Phone notifications</h2>
-    ${O.push?.ready ? `<p class="small muted">Members who switched them on hear about replies to posts they started, and new guide videos. Phones signed up: ${O.push.replies} for replies, ${O.push.videos} for videos.</p>
+    ${O.push?.ready ? `<p class="small muted">Members who switched them on hear about replies in topics they started, and new guide videos. Phones signed up: ${O.push.replies} for replies, ${O.push.videos} for videos.</p>
     <div class="row"><button id="pushTest">Send a test to my phone</button></div>` : `<div class="note warn">Not switched on yet. Apple's notification key still needs adding in Netlify.</div>`}</div>
   <div class="panel"><h2>Members</h2><div class="scroll"><table>
     <thead><tr><th>Username</th><th>Email</th><th>Medicine</th><th>Joined</th><th>Status</th><th>Subscription</th><th>Actions</th></tr></thead>

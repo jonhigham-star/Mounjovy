@@ -27,11 +27,11 @@ exports.handler = async event => {
     if (b.action === "overview") {
       const [members, posts, settings, mail, videos, recent, phones] = await Promise.all([
         db("profiles?select=id,username,drug,dose,subscribed,approved,is_owner,created_at&order=created_at.desc&limit=500"),
-        db("posts?status=in.(hold,flag)&select=id,username,drug,topic,parent_id,body,status,reason,created_at&order=created_at.desc&limit=200"),
+        db("posts?status=in.(hold,flag)&select=id,username,drug,topic,parent_id,title,body,status,reason,created_at&order=created_at.desc&limit=200"),
         db("settings?id=eq.1&select=*"),
         emails(),
         db("guides?select=id,title,youtube&order=created_at.asc"),
-        db("posts?status=eq.ok&select=id,username,drug,topic,parent_id,body,created_at&order=created_at.desc&limit=50"),
+        db("posts?status=eq.ok&select=id,username,drug,topic,parent_id,title,body,created_at&order=created_at.desc&limit=50"),
         db("push_devices?select=replies,videos&limit=5000").catch(() => [])
       ]);
       return json(200, {

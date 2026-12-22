@@ -202,3 +202,7 @@ revoke all on public.push_devices from anon, authenticated;
 -- Each reply is announced once at most, however many times it is held and approved.
 alter table public.posts add column if not exists notified boolean not null default false;
 update public.posts set notified = true where status = 'ok';
+
+-- Forum topics: a member gives a topic a title, and everyone chats inside it.
+-- A post with no parent_id is a topic (its body is the first message). A post with a parent_id is a message in it.
+alter table public.posts add column if not exists title text check (char_length(title) between 1 and 80);
