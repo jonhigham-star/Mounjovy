@@ -73,3 +73,9 @@ Before submitting:
 - **Videos.** Only add videos you own or have permission to show.
 
 <!-- Rebuilt after server settings were added. -->
+
+## Phone features
+
+`www/app/js/phone.js` holds the pen-day reminders and the app lock. They appear only in the installed app. The native plugins are copied into `ios/plugins` so Xcode builds from this repository alone.
+
+After changing anything in `www/app`, run `npx cap copy ios`. Don't run `npx cap sync ios`: it rewrites `ios/App/CapApp-SPM/Package.swift` to point at `node_modules`, which isn't in the repository.

@@ -1,6 +1,7 @@
 import { CONFIG } from "./config.js";
 import { DRUGS, SITES, TOPICS, EFFECTS, SLIDES } from "./data.js";
 import { makeStore } from "./store.js";
+import * as phone from "./phone.js";
 import { UNITS, getUnit, setUnit, wt, signed, toKg, stats, rotation, effectsByDose, chart, card, CW } from "./progress.js";
 
 const $ = id => document.getElementById(id);
@@ -15,6 +16,7 @@ let topic = null, postId = null, confirmDelAcc = false, verify = null, sent = fa
 const SITE = CONFIG.API_BASE || "";
 const TM = "Mounjaro® is a registered trade mark of Eli Lilly and Company. Wegovy® is a registered trade mark of Novo Nordisk A/S. Mounjovy is independent and is not affiliated with, endorsed by or sponsored by either company.";
 const legal = `<a href="${SITE}/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="${SITE}/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>`;
+let phoneInfo = null;
 let intro = true, slideTimer = null, logging = false, siteSel = null, chartPts = [], chartI = -1, shareUrl = "";
 
 // Drawings for the slides shown before sign-in.
@@ -50,6 +52,15 @@ const paywall = what => `<div class="panel"><h2>${what} is for subscribers</h2>
   <p class="muted">Guides, tracking and safety information stay free. The forum and the Mounjovy AI assistant are paid.</p>
   ${CONFIG.PRICE_LABEL ? `<p class="big">${esc(CONFIG.PRICE_LABEL)}</p>` : ""}
   <button class="primary block" id="subBtn">Subscribe</button></div>`;
+
+const phonePanel = () => { const p = phone.prefs(), i = phoneInfo; return `<div class="panel"><h2>Reminders and app lock</h2>
+      <label class="check" for="setRemind"><input type="checkbox" id="setRemind" ${p.remind ? "checked" : ""}><span><strong>Pen-day reminders</strong><br>A notification on the day your next injection is due, and one the day after if you haven't logged it.</span></label>
+      ${p.remind ? `${i.allowed ? "" : `<div class="note warn">Notifications are switched off for Mounjovy. Turn them on in your phone's settings, under Notifications.</div>`}
+      <label for="setTime">Remind me at</label><input type="time" id="setTime" value="${esc(p.time)}" required>
+      <label class="check" for="setEve"><input type="checkbox" id="setEve" ${p.eve ? "checked" : ""}><span>Remind me the day before as well</span></label>
+      ${i.due ? "" : `<p class="small muted">Log your first injection and your reminders start from there.</p>`}` : ""}
+      <label class="check" for="setLock"><input type="checkbox" id="setLock" ${p.lock ? "checked" : ""}><span><strong>App lock</strong><br>Ask for ${esc(i.lock)} when the app is opened, or after a minute away from it.</span></label>
+      <p class="small muted">These settings stay on this phone. Reminders never name your medicine.</p></div>`; };
 
 const V = {
   welcome: () => intro ? `<div class="slides" id="slides" tabindex="0" aria-label="What Mounjovy does">${SLIDES.map(s => `<section class="slide hero"><div class="art">${ART[s.art]}</div><div><h2>${s.title}</h2><p>${s.text}</p></div></section>`).join("")}</div>
@@ -96,6 +107,8 @@ const V = {
     const last = D.logs[0], rot = rotation(D.logs, SITES), st = stats(D.checkins);
     return `<h1>Hello, ${esc(P.username)}</h1>${note()}
     ${hero(P.drug, P.dose, last ? new Date(last.taken_at).getTime() : 0, rot, justLogged)}
+    ${phone.isPhone() && last && !phone.prefs().remind && !phone.prefs().asked ? `<div class="panel"><h2>Never miss a pen day</h2><p class="muted">Get a reminder on your phone when your next one is due.</p>
+      <div class="row"><button class="primary" id="remindOn">Remind me</button><button id="remindNo">Not now</button></div></div>` : ""}
     <div class="panel"><div class="row between"><h2>Your progress</h2>${st.w.length ? `<button class="small" data-go="progress">Open</button>` : ""}</div>
       ${st.w.length > 1 ? tiles(st) : st.w.length ? `<p class="muted">Starting weight ${wt(st.first.kg)}. Add another check-in to start your chart.</p>` : `<p class="muted">Add your weight and how you're feeling. Your chart builds from there, with each dose change marked on it.</p>`}
       <button class="primary block" data-go="progress">${D.checkins.length ? "Add a check-in" : "Start tracking"}</button></div>
@@ -180,6 +193,7 @@ const V = {
     <form class="panel" id="askForm"><label for="askText">Your question</label><textarea id="askText" rows="2" required maxlength="600"></textarea><button class="primary">Ask</button></form>`,
 
   more: () => `<h1>More</h1>${note()}
+    ${phoneInfo ? phonePanel() : ""}
     <div class="panel"><h2>Stay safe: unlicensed products</h2>
       <div class="note crit">Retatrutide ("Reta") is not a licensed medicine in the UK. Anything sold under that name is illegal and unchecked.</div>
       <p class="small">The UK regulator, the MHRA, has seized fake and unlicensed weight loss pens made in illegal factories. You cannot know what is in them or how strong they are.</p>
@@ -214,6 +228,9 @@ async function render() {
       if (r === "assistant" && P.assistant === false) r = "home";
       if (r === "forum" || r === "more") D.blocks = await store.blocks().catch(() => []);
       if (r === "home" || r === "progress") [D.logs, D.checkins] = await Promise.all([store.logs(), store.checkins()]);
+      if (r === "home") phone.syncReminders(lastLog()).catch(() => {});
+      phoneInfo = null;
+      if (r === "more" && phone.isPhone()) { D.logs = await store.logs(); phoneInfo = { allowed: await phone.remindersAllowed().catch(() => true), lock: (await phone.lockInfo().catch(() => ({ name: "your passcode" }))).name, due: !!lastLog() }; }
       if (r === "guides") D.videos = await store.videos().catch(() => []);
       if (r === "forum" && P.subscribed) { if (postId) D.thread = await store.thread(postId); else if (topic) D.posts = await store.posts(topic); else D.counts = await store.topicCounts(); }
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
@@ -234,6 +251,7 @@ async function render() {
   document.querySelectorAll("nav button").forEach(b => b.dataset.go === (r === "progress" ? "home" : r) ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   notice = "";
 }
+const lastLog = () => D.logs[0] ? new Date(D.logs[0].taken_at).getTime() : 0;
 const go = h => { if (location.hash.slice(1) === h) render(); else location.hash = h; };
 const act = async fn => { try { await fn(); } catch (e) { notice = e.message; } await render(); };
 
@@ -282,8 +300,25 @@ document.addEventListener("click", e => {
   if (b.id === "verifyResend") return act(async () => { await store.resendVerify(verify); sent = true; });
   if (b.id === "delAcc") { confirmDelAcc = true; return render(); }
   if (b.id === "delAccNo") { confirmDelAcc = false; return render(); }
-  if (b.id === "delAccYes") return act(async () => { await store.deleteAccount(); confirmDelAcc = false; chat = []; location.hash = ""; notice = "Your account has been deleted."; });
-  if (b.id === "signOut") return act(async () => { await store.signOut(); chat = []; location.hash = ""; });
+  if (b.id === "delAccYes") return act(async () => { await store.deleteAccount(); await phone.forget(); confirmDelAcc = false; chat = []; location.hash = ""; notice = "Your account has been deleted."; });
+  if (b.id === "signOut" || b.id === "lockOut") return act(async () => { await store.signOut(); await phone.forget(); chat = []; location.hash = ""; });
+  if (b.id === "unlockBtn") return phone.unlock();
+  if (b.id === "remindOn") return act(() => remind(true));
+  if (b.id === "remindNo") { phone.setPrefs({ asked: true }); return render(); }
+});
+
+// Reminders and app lock switches (phone app only).
+async function remind(on) {
+  if (on && !(await phone.allowReminders())) { phone.setPrefs({ asked: true }); throw new Error("Notifications are switched off for Mounjovy. Turn them on in your phone's settings, under Notifications, then try again."); }
+  phone.setPrefs({ remind: on, asked: true });
+  await phone.syncReminders(lastLog());
+}
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "setRemind") return act(() => remind(t.checked));
+  if (t.id === "setEve") return act(() => { phone.setPrefs({ eve: t.checked }); return phone.syncReminders(lastLog()); });
+  if (t.id === "setTime" && t.value) { phone.setPrefs({ time: t.value }); phone.syncReminders(lastLog()).catch(() => {}); }
+  if (t.id === "setLock") return act(() => t.checked ? phone.turnOnLock() : phone.turnOffLock());
 });
 
 document.addEventListener("submit", e => {
@@ -362,5 +397,6 @@ async function share() {
 }
 
 addEventListener("hashchange", render);
+phone.startLock();
 try { store = await makeStore(CONFIG); $("modeTag").hidden = !store.demo; await render(); }
 catch (e) { $("view").innerHTML = `<div class="note err">Mounjovy could not start. Check your connection and reload.</div>`; }

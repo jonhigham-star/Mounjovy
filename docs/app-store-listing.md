@@ -20,7 +20,13 @@ Mounjovy is a companion app for adults who have been prescribed a weekly weight 
 TRACK
 - Log each injection in one tap and see your next pen day
 - Rotate injection sites, with a suggestion for where to go next
+- Get a reminder on your phone when your next pen day is due
 - Record weight check-ins and side effects, and see your progress on a chart
+
+PRIVATE
+- Lock the app with Face ID, Touch ID or your passcode
+- Your records are hidden in the app switcher
+- Delete your account and everything in it from inside the app
 
 LEARN
 - Step-by-step guides matched to your pen and dose
@@ -45,6 +51,7 @@ Do not add medicine brand names as keywords. Apple rejects listings that use oth
 ## App Review notes
 - Provide a demo account: create a test member in the app and give its email and password here. Apple will not review an app they cannot sign in to.
 - Explain that the app is a record-keeping and peer-support tool, gives no dosing advice, and that forum posts are checked before publication, with report and block on every post and in-app account deletion under More, Your data.
+- Phone features to try: pen-day reminders (local notifications, on the Home tab after logging an injection, or under More) and the app lock (Face ID, Touch ID or passcode, under More).
 - If the AI assistant tab is switched off in admin, say so. If it is on, explain that it answers only from the official patient leaflet and refers urgent questions to a clinician.
 
 ## App Privacy answers (data collected, linked to the user)

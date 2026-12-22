@@ -203,3 +203,9 @@ input[type=checkbox]{width:20px;height:20px;padding:0;flex:none;accent-color:var
 label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:13.5px;line-height:1.4}
 .postacts{gap:16px;margin-top:2px}
 .postacts .linkbtn{font-size:13px;color:var(--muted)}
+
+/* App lock (phone app) */
+.lock{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;color:var(--on-hero);background:linear-gradient(150deg,var(--hero-a),var(--hero-b));padding-block:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-bottom,0px));padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px))}
+.lock h1{font-size:26px;color:inherit} .lock img{border-radius:18px} .lock p{margin:0;max-width:30ch;color:var(--on-hero-muted)} .lock .herobtn{width:min(100%,280px)}
+input[type="time"]{min-height:50px;-webkit-appearance:none;appearance:none}
+label.check strong{font-size:15px}

@@ -5,14 +5,16 @@
   "description": "Mounjovy companion app",
   "scripts": {
     "start": "npx serve www",
-    "ios": "npx cap add ios && npx cap sync ios && npx cap open ios",
+    "ios": "npx cap copy ios && npx cap open ios",
     "android": "npx cap add android && npx cap sync android && npx cap open android",
-    "sync": "npx cap sync"
+    "copy": "npx cap copy ios"
   },
   "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "^9.1.2",
     "@capacitor/android": "^7.4.0",
     "@capacitor/core": "^7.4.0",
-    "@capacitor/ios": "^7.4.0"
+    "@capacitor/ios": "^7.4.0",
+    "@capacitor/local-notifications": "^7.0.7"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.0"

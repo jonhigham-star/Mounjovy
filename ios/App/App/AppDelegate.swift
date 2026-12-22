@@ -65,6 +65,23 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    // Cover the screen when the app is put away, so health records don't show in the app switcher.
+    private var cover: UIView?
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        guard cover == nil, let window = window else { return }
+        let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+        view.frame = window.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(view)
+        cover = view
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        cover?.removeFromSuperview()
+        cover = nil
+    }
+
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         guard let url = URLContexts.first?.url else { return }
         _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url, options: [:])
