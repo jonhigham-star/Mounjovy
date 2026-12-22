@@ -6,6 +6,7 @@ const tname = id => (TOPICS.find(t => t.id === id) || { name: "General chat" }).
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const day = d => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+let ai = null;
 let store, notice = "", O = null;
 
 const note = () => notice ? `<div class="note err" role="alert">${esc(notice)}</div>` : "";
@@ -32,7 +33,9 @@ const dash = () => {
   <div class="panel"><label class="switch" for="freeAccess"><input type="checkbox" id="freeAccess" ${O.free_access ? "checked" : ""}> Launch period: forum and assistant free for every member</label>
     <p class="small muted">On: every approved member can use the forum and assistant without paying. Turn it off when you want the £9.99 subscription to apply.</p></div>
   <div class="panel"><label class="switch" for="asstOn"><input type="checkbox" id="asstOn" ${O.assistant_enabled ? "checked" : ""}> Show the AI assistant tab in the app</label>
-    <p class="small muted">Leave this off until the Anthropic key and the official leaflet text are in place. While it is off, members don't see the assistant at all.</p></div>
+    <p class="small muted">Check it is ready before you turn it on. While it is off, members don't see the assistant at all.</p>
+    ${ai ? `<div class="note info"><strong>AI key:</strong> ${esc(ai.key)}${ai.pages.map(p => `<br><strong>${esc(p.drug)} information:</strong> ${p.ok ? "loaded" + (p.guide ? ", with the safety guide" : ", but the safety guide didn't load") : "not loading"}`).join("")}</div>` : ""}
+    <div class="row"><button id="aiCheck">Check it's ready</button></div></div>
   <div class="panel"><h2>Posts to review</h2>
     ${O.posts.map(p => `<div class="note ${p.status === "flag" ? "crit" : "warn"}"><strong>${esc(p.reason || "Held")}</strong> · ${esc(p.username)} · ${esc(tname(p.topic))}${p.parent_id ? " · reply" : ""} · ${day(p.created_at)}<br>${esc(p.body)}
       <div class="row" style="margin-top:8px"><button data-post="${esc(p.id)}" data-status="ok">Approve</button><button data-post="${esc(p.id)}" data-status="removed">Remove</button></div></div>`).join("") || `<p class="muted">Nothing waiting. Posts the AI check holds or flags appear here.</p>`}</div>
@@ -73,6 +76,7 @@ document.addEventListener("click", e => {
   if (b.id === "signOut") return act(() => store.signOut());
   if (b.dataset.post) return act(() => store.admin({ action: "post", id: b.dataset.post, status: b.dataset.status }));
   if (b.dataset.videoDel) return act(() => store.admin({ action: "video", id: b.dataset.videoDel, remove: true }));
+  if (b.id === "aiCheck") { b.disabled = true; b.textContent = "Checking…"; return act(async () => { ai = await store.admin({ action: "check_ai" }); }); }
   if (b.id === "vAdd") {
     const title = $("vTitle").value.trim(), raw = $("vLink").value.trim(), id = ytId(raw);
     if (!title) { notice = "Give the video a title."; return render(); }

@@ -52,7 +52,7 @@ Do not add medicine brand names as keywords. Apple rejects listings that use oth
 - Provide a demo account: create a test member in the app and give its email and password here. Apple will not review an app they cannot sign in to.
 - Explain that the app is a record-keeping and peer-support tool, gives no dosing advice, and that forum posts are checked before publication, with report and block on every post and in-app account deletion under More, Your data.
 - Phone features to try: pen-day reminders (local notifications, on the Home tab after logging an injection, or under More) and the app lock (Face ID, Touch ID or passcode, under More).
-- If the AI assistant tab is switched off in admin, say so. If it is on, explain that it answers only from the official patient leaflet and refers urgent questions to a clinician.
+- If the AI assistant tab is switched off in admin, say so. If it is on, explain that it answers only from UK public medicine information and sends urgent questions to a pharmacist, NHS 111 or 999. Members agree on screen, before their first question, to it being sent to Anthropic (guideline 5.1.2(i)). Forum posts go to Anthropic for checking only if the member ticks the box; otherwise a person checks them.
 
 ## App Privacy answers (data collected, linked to the user)
 - Contact info: email address

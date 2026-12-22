@@ -1,5 +1,5 @@
 // Owner-only back end. Every call checks the caller is an owner before doing anything.
-const { env, json, preflight, getUser, getProfile, db } = require("../lib/common.js");
+const { env, json, preflight, getUser, getProfile, db, claude } = require("../lib/common.js");
 
 const patch = (path, body) => db(path, { method: "PATCH", body: JSON.stringify(body) });
 
@@ -41,6 +41,15 @@ exports.handler = async event => {
         free_access: settings[0]?.free_access !== false,
         assistant_enabled: !!settings[0]?.assistant_enabled
       });
+    }
+    // Is the assistant ready? Checks the AI key with one tiny question, and that each medicine's information loads.
+    if (b.action === "check_ai") {
+      const { info, PAGES } = require("../lib/medicine-info.js");
+      const [key, ...pages] = await Promise.all([
+        !env.ANTHROPIC_API_KEY ? "No key added yet" : claude("Reply with the word ready.", [{ role: "user", content: "Ready?" }], 10).then(() => "Working").catch(e => /40[13]/.test(e.message) ? "The key was refused" : /400|429/.test(e.message) ? "The key works but the account may have no credit" : "Not answering: " + e.message),
+        ...Object.keys(PAGES).map(async d => { const i = await info(d); return { drug: d, ok: !!i, guide: !!i?.guide, size: i ? i.page.length + i.guide.length : 0 }; })
+      ]);
+      return json(200, { key, pages });
     }
     if (b.action === "member") {
       const body = {};

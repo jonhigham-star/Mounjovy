@@ -12,7 +12,7 @@ Companion app for people on weekly weight loss injection pens: injection tracker
 | `www/app/js/config.js` | Public settings: database address, price label, pharmacy partners. |
 | `www/app/js/data.js` | Medicines, doses, guide steps and video IDs. |
 | `netlify/functions/` | Server side: assistant, forum moderation, payments. |
-| `netlify/lib/leaflets.js` | Official leaflet text the assistant answers from. |
+| `netlify/lib/medicine-info.js` | Reads the UK public medicine pages the assistant answers from. |
 | `www/app/js/progress.js` | Progress tracking: weight chart, units, side-effect and injection-site summaries, share picture. |
 | `supabase/schema.sql` | Database tables and access rules. |
 | `www/privacy.html`, `www/terms.html` | Draft privacy policy and terms. Need company details and legal review. |
@@ -40,7 +40,7 @@ With `SUPABASE_URL` empty in `www/app/js/config.js`, the app runs in demo mode: 
 | `OWNER_EMAIL`, `RESEND_API_KEY` (optional) | Emails you when a post is held or flagged |
 
 6. **Owner account** – sign up in the app, then run the last line of `schema.sql` with your username. You can then sign in at `https://YOUR-SITE/admin` to approve or suspend members, give free access, add guide videos, review held posts, and switch on approval for new sign-ups.
-7. **Leaflets** – paste the official patient leaflet text into `netlify/lib/leaflets.js`, with permission. Until then the assistant declines medicine questions.
+7. **Assistant** – run `supabase/add-assistant.sql`, add `ANTHROPIC_API_KEY` in Netlify, then use "Check it's ready" on the admin page before turning it on. `ASSISTANT_DAILY_LIMIT` changes the daily questions per member (20).
 
 ## Progress tracking
 
@@ -68,7 +68,7 @@ Before submitting:
 
 - **Name.** "Mounjovy" echoes two registered medicine brands. UK advertising guidance treats a product name that references a prescription-only medicine as advertising it, and there is trade mark risk.
 - **Pharmacy links.** UK rules ban advertising prescription-only medicines to the public. `PARTNERS` in `config.js` is empty for that reason.
-- **Assistant.** Software that gives personal medical advice can count as a medical device. The assistant is limited to general leaflet information and hands urgent questions to a person, but this needs a regulatory opinion.
+- **Assistant.** Software that gives personal medical advice can count as a medical device. The assistant is limited to general public information and hands urgent questions to a person, but this needs a regulatory opinion.
 - **Health data.** Injection logs are health data under UK GDPR. A privacy policy and a data protection assessment are needed before real users sign up.
 - **Videos.** Only add videos you own or have permission to show.
 

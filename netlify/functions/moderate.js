@@ -52,9 +52,14 @@ exports.handler = async event => {
     const recent = await db(`posts?select=id&user_id=eq.${user.id}&created_at=gte.${encodeURIComponent(since)}&limit=21`);
     if (recent.length > 20) return json(429, { error: "You're posting very quickly. Try again in a little while." });
 
+    // The AI only sees a post if its author has agreed. Without that, a person checks it.
+    if (input.ai === true && !profile.ai_forum_at) {
+      profile.ai_forum_at = new Date().toISOString();
+      await db(`profiles?id=eq.${user.id}`, { method: "PATCH", body: JSON.stringify({ ai_forum_at: profile.ai_forum_at }) });
+    }
     // If the check fails for any reason, hold the post rather than show it.
-    let verdict = { status: "hold", reason: "Automatic check unavailable" };
-    try {
+    let verdict = { status: "hold", reason: profile.ai_forum_at ? "Automatic check unavailable" : "Member chose a person to check it" };
+    if (profile.ai_forum_at) try {
       const raw = await claude(SYSTEM, [{ role: "user", content: `POST:\n${body}` }], 100);
       const v = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
       if (["ok", "hold", "flag"].includes(v.status)) verdict = { status: v.status, reason: String(v.reason || "").slice(0, 120) };

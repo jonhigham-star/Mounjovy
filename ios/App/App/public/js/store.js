@@ -107,7 +107,7 @@ async function live(cfg) {
       const rows = ok(await sb.from("posts").select("topic").eq("status", "ok").is("parent_id", null).limit(1000));
       return rows.reduce((c, r) => (c[r.topic] = (c[r.topic] || 0) + 1, c), {});
     },
-    async addPost(body, topic, parentId) { return api("moderate", { body, topic, parent_id: parentId ?? null }); },
+    async addPost(body, topic, parentId, ai) { return api("moderate", { body, topic, parent_id: parentId ?? null, ai: ai === true }); },
     async flagged() {
       return ok(await sb.from("posts").select("*").in("status", ["hold", "flag"]).order("created_at", { ascending: false }));
     },
@@ -117,6 +117,7 @@ async function live(cfg) {
     async block(id, name) { ok(await sb.from("blocks").upsert({ user_id: await uid(), blocked_id: id, blocked_username: name }, { ignoreDuplicates: true })); },
     async unblock(id) { ok(await sb.from("blocks").delete().eq("user_id", await uid()).eq("blocked_id", id)); },
     async deleteAccount() { await api("account", { action: "delete" }); await sb.auth.signOut({ scope: "local" }); },
+    async aiConsent(what, agree) { await api("assistant", { action: "consent", what, agree }); },
     async ask(question, history) { return (await api("assistant", { question, history })).answer; },
     async subscribe() { const { url } = await api("checkout", { origin: location.origin }); location.href = url; },
     async unsubscribe() { const { url } = await api("checkout", { origin: location.origin, portal: true }); location.href = url; },
@@ -142,9 +143,10 @@ function demo() {
     async resendVerify() {},
     async signIn(email) { S.user = S.user || email.split("@")[0]; save(); },
     async signOut() { S.user = null; save(); },
-    async profile() { return { id: "me", username: S.user, drug: S.drug, dose: S.dose, subscribed: S.subscribed, is_owner: true, approved: true, assistant: S.assistant_enabled !== false }; },
+    async profile() { return { id: "me", username: S.user, drug: S.drug, dose: S.dose, subscribed: S.subscribed, is_owner: true, approved: true, assistant: S.assistant_enabled !== false, ai_chat_at: S.ai_chat || null, ai_forum_at: S.ai_forum || null }; },
     // Demo back end: you plus two example members, so the admin page has something to show.
     async admin(b) {
+      if (b.action === "check_ai") return { key: "Demo mode", pages: [] };
       S.members = S.members || [
         { id: "ex1", username: "example_member_1", email: "example1@example.com", drug: "Wegovy", dose: "0.5 mg", subscribed: true, approved: true, created_at: "2026-12-10" },
         { id: "ex2", username: "example_member_2", email: "example2@example.com", drug: "Mounjaro", dose: "2.5 mg", subscribed: false, approved: false, created_at: "2026-12-15" }
@@ -189,7 +191,8 @@ function demo() {
       return post ? { post: { ...post, topic: post.topic || "general" }, replies: S.posts.filter(r => r.parent_id === post.id && r.status === "ok").reverse() } : null;
     },
     async topicCounts() { return S.posts.filter(p => p.status === "ok" && !p.parent_id).reduce((c, p) => { const t = p.topic || "general"; c[t] = (c[t] || 0) + 1; return c; }, {}); },
-    async addPost(body, topic, parentId) {
+    async addPost(body, topic, parentId, ai) {
+      if (ai) S.ai_forum = new Date().toISOString();
       const risky = /\b(sell|selling|buy|reta|retatrutide|double|dm me)\b/i.test(body);
       S.posts.unshift({ id: Date.now(), user_id: "me", username: S.user, drug: S.drug, topic, parent_id: parentId ?? null, body, created_at: new Date().toISOString(), status: risky ? "hold" : "ok", reason: risky ? "Possible selling or dosing advice" : "" });
       save(); return { status: risky ? "hold" : "ok" };
@@ -201,7 +204,8 @@ function demo() {
     async block(id, name) { S.blocks = (S.blocks || []).filter(b => b.blocked_id !== id); S.blocks.unshift({ blocked_id: id, blocked_username: name }); save(); },
     async unblock(id) { S.blocks = (S.blocks || []).filter(b => b.blocked_id !== id); save(); },
     async deleteAccount() { const me = S.user; S.posts = S.posts.filter(p => p.username !== me); Object.assign(S, { user: null, drug: null, dose: null, subscribed: false, logs: [], blocks: [] }); save(); },
-    async ask() { return "This is demo mode, so there is no live assistant yet. Once the app is connected, answers come from the official patient leaflet, and anything worrying is passed to a pharmacist or doctor."; },
+    async aiConsent(what, agree) { S["ai_" + what] = agree ? new Date().toISOString() : null; save(); },
+    async ask() { return "This is demo mode, so there is no live assistant yet. Once the app is connected, answers come from UK public medicine information, and anything worrying is passed to a pharmacist or doctor."; },
     async subscribe() { S.subscribed = true; save(); },
     async unsubscribe() { S.subscribed = false; save(); }
   };

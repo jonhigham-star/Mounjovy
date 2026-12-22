@@ -29,7 +29,7 @@
 <li><strong>Account details:</strong> your email address, the username you choose, and a protected (hashed) version of your password.</li>
 <li><strong>Health information you enter:</strong> which medicine and dose you select, your injection log and injection sites, and any weight check-ins and side effects you record.</li>
 <li><strong>Forum content:</strong> posts and replies you write, shown to other members under your username, plus any reports you make and the list of members you block.</li>
-<li><strong>Assistant questions:</strong> if the AI assistant is switched on, the questions you ask it.</li>
+<li><strong>Assistant questions:</strong> if the AI assistant is switched on, the questions you ask it are sent to our AI provider to be answered. We do not save them in our database. We keep a count of how many you ask each day, and a record of when you agreed.</li>
 <li><strong>Subscription status:</strong> whether you have an active subscription. Card details are handled by our payment provider and never reach us.</li>
 </ul>
 <p><strong>Kept on your phone only:</strong> if you turn on pen-day reminders or the app lock in the phone app, those settings and the reminders stay on your phone. Face ID, Touch ID and your passcode are checked by your phone. We never see them.</p>
@@ -47,7 +47,7 @@
 <ul>
 <li><strong>Supabase:</strong> stores the database and handles sign-in. Our database is hosted in Europe.</li>
 <li><strong>Netlify:</strong> hosts the website and the app's server functions.</li>
-<li><strong>Anthropic:</strong> its AI model checks forum posts before they appear and, if the assistant is switched on, answers assistant questions. The text of the post or question is sent for that purpose.</li>
+<li><strong>Anthropic:</strong> provides the AI. Only if you agree in the app first, it receives the questions you ask the assistant, your recent messages in that chat and which medicine you use, so it can answer. Separately, and only if you tick the box when you post, it receives the text of your forum posts so they can be checked. Your name, email, weight and injection log are not sent. You can withdraw either permission in the app at any time.</li>
 <li><strong>Stripe, Apple or Google:</strong> take subscription payments, where a subscription applies.</li>
 <li><strong>Google Fonts and YouTube:</strong> the app loads its typefaces from Google, and guide videos are played from YouTube. These services receive your device's internet address when they load.</li>
 </ul>

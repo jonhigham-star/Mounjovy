@@ -53,6 +53,9 @@ const paywall = what => `<div class="panel"><h2>${what} is for subscribers</h2>
   ${CONFIG.PRICE_LABEL ? `<p class="big">${esc(CONFIG.PRICE_LABEL)}</p>` : ""}
   <button class="primary block" id="subBtn">Subscribe</button></div>`;
 
+// Asked once: may Anthropic's AI check this member's posts? If not, a person does it.
+const aiTick = () => P.ai_forum_at ? "" : `<label class="check" for="aiPost"><input type="checkbox" id="aiPost"><span>Let Anthropic's AI check my posts, so they can appear straight away. It sees the text of the post, not my name. If I leave this unticked, a person checks them and it takes longer.</span></label>`;
+const aiOk = () => !!$("aiPost")?.checked;
 const phonePanel = () => { const p = phone.prefs(), i = phoneInfo; return `<div class="panel"><h2>Reminders and app lock</h2>
       <label class="check" for="setRemind"><input type="checkbox" id="setRemind" ${p.remind ? "checked" : ""}><span><strong>Pen-day reminders</strong><br>A notification on the day your next injection is due, and one the day after if you haven't logged it.</span></label>
       ${p.remind ? `${i.allowed ? "" : `<div class="note warn">Notifications are switched off for Mounjovy. Turn them on in your phone's settings, under Notifications.</div>`}
@@ -172,7 +175,7 @@ const V = {
         <div class="panel post-main">${who(th.post)}<p>${esc(th.post.body)}</p>${acts(th.post)}</div>
         <h2>${th.replies.length} ${th.replies.length === 1 ? "reply" : "replies"}</h2>
         ${th.replies.filter(seen).map(r => `<div class="panel reply">${who(r)}<p>${esc(r.body)}</p>${acts(r)}</div>`).join("") || `<p class="muted">No replies yet. Be the first.</p>`}
-        <form class="panel" id="replyForm"><label for="replyText">Your reply</label><textarea id="replyText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea><button class="primary">Reply</button>
+        <form class="panel" id="replyForm"><label for="replyText">Your reply</label><textarea id="replyText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea>${aiTick()}<button class="primary">Reply</button>
           <p class="small muted">Every reply is checked before it shows.</p></form>`;
     }
     const t = TOPICS.find(t => t.id === topic);
@@ -182,15 +185,22 @@ const V = {
     // Level 2: the posts in one topic.
     return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}
       ${D.posts.filter(seen).map(p => `<button class="topic thread" data-go="post-${esc(p.id)}"><span class="topic-tx"><span class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</span><span class="excerpt">${esc(p.body.length > 140 ? p.body.slice(0, 140) + "…" : p.body)}</span></span><span class="pill">${p.replies} ${p.replies === 1 ? "reply" : "replies"}</span></button>`).join("") || `<p class="muted">No posts in this topic yet. Start the first one below.</p>`}
-      <form class="panel" id="postForm"><label for="postText">Start a new post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea><button class="primary">Post</button>
+      <form class="panel" id="postForm"><label for="postText">Start a new post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea>${aiTick()}<button class="primary">Post</button>
         <p class="small muted">Every post is checked before it shows.</p></form>`;
   },
 
-  assistant: () => !P.subscribed ? `<h1>Mounjovy AI assistant</h1>${note()}` + paywall("The assistant") : `<h1>Mounjovy AI assistant</h1>
-    <div class="note warn">Not a pharmacist or doctor. General information from the patient leaflet only. In an emergency call 999.</div>${note()}
+  assistant: () => !P.subscribed ? `<h1>Mounjovy AI assistant</h1>${note()}` + paywall("The assistant") : !P.ai_chat_at ? `<h1>Mounjovy AI assistant</h1>${note()}
+    <div class="panel"><h2>Before you ask</h2>
+      <p>The assistant is an AI, not a pharmacist or doctor. It gives general information about your medicine and can get things wrong.</p>
+      <p>To answer you, Mounjovy sends these to <strong>Anthropic</strong>, the company whose AI writes the answers:</p>
+      <ul class="plain"><li><span>Your question and your recent messages in this chat</span></li><li><span>Which medicine you're on</span></li></ul>
+      <p class="muted">Your name, email, weight and injection log are not sent. Please leave names and personal details out of your questions. You can change your mind at any time.</p>
+      <button class="primary block" id="aiYes">I agree, start asking</button><button data-go="home">Not now</button></div>` : `<h1>Mounjovy AI assistant</h1>
+    <div class="note warn">Not a pharmacist or doctor. General information only, and it can be wrong. In an emergency call 999.</div>${note()}
     <div class="panel">${chat.length ? chat.map(m => `<div class="msg ${m.role === "user" ? "me" : "ai"}">${esc(m.content).replace(/\n/g, "<br>")}</div>`).join("") : `<p class="muted">Ask a question about your pen or how you're feeling.</p>`}</div>
     <div class="chips">${SUGGESTED.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
-    <form class="panel" id="askForm"><label for="askText">Your question</label><textarea id="askText" rows="2" required maxlength="600"></textarea><button class="primary">Ask</button></form>`,
+    <form class="panel" id="askForm"><label for="askText">Your question</label><textarea id="askText" rows="2" required maxlength="600"></textarea><button class="primary">Ask</button></form>
+    <p class="small muted">Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>. Questions are answered by Anthropic's AI. <button class="linkbtn" id="aiNo">Stop sending my questions</button></p>`,
 
   more: () => `<h1>More</h1>${note()}
     ${phoneInfo ? phonePanel() : ""}
@@ -209,6 +219,7 @@ const V = {
     ${D.blocks.length ? `<div class="panel"><h2>Blocked members</h2><ul class="plain">${D.blocks.map(b => `<li><span>${esc(b.blocked_username)}</span><button class="small" data-unblock="${esc(b.blocked_id)}">Unblock</button></li>`).join("")}</ul></div>` : ""}
     <div class="panel"><h2>About</h2><p class="small">Mounjaro® is a registered trade mark of Eli Lilly and Company. Wegovy® is a registered trade mark of Novo Nordisk A/S. Mounjovy is independent and is not affiliated with, endorsed by or sponsored by either company.</p></div>
     <div class="panel"><h2>Your data</h2><p class="small">Read the ${legal}.</p>
+      ${P.ai_forum_at ? `<p class="small">Anthropic's AI checks your forum posts before they appear. <button class="linkbtn" id="aiForumOff">Have a person check them instead</button></p>` : ""}
       ${confirmDelAcc ? `<div class="note crit">This permanently deletes your account, injection log, check-ins and forum posts. It cannot be undone.</div>
         <div class="row"><button id="delAccYes">Yes, delete everything</button><button id="delAccNo" class="primary">Keep my account</button></div>`
         : `<button id="delAcc">Delete my account</button>`}</div>`
@@ -303,6 +314,9 @@ document.addEventListener("click", e => {
   if (b.id === "delAccYes") return act(async () => { await store.deleteAccount(); await phone.forget(); confirmDelAcc = false; chat = []; location.hash = ""; notice = "Your account has been deleted."; });
   if (b.id === "signOut" || b.id === "lockOut") return act(async () => { await store.signOut(); await phone.forget(); chat = []; location.hash = ""; });
   if (b.id === "unlockBtn") return phone.unlock();
+  if (b.id === "aiYes") return act(() => store.aiConsent("chat", true));
+  if (b.id === "aiNo") return act(async () => { await store.aiConsent("chat", false); chat = []; });
+  if (b.id === "aiForumOff") return act(() => store.aiConsent("forum", false));
   if (b.id === "remindOn") return act(() => remind(true));
   if (b.id === "remindNo") { phone.setPrefs({ asked: true }); return render(); }
 });
@@ -332,11 +346,11 @@ document.addEventListener("submit", e => {
   }
   if (e.target.id === "postForm") {
     const t = $("postText").value.trim(); if (!t) return;
-    return act(async () => { const r = await store.addPost(t, topic || "general"); if (r.status !== "ok") notice = "Thanks. Your post is being reviewed before it appears."; });
+    return act(async () => { const r = await store.addPost(t, topic || "general", null, aiOk()); if (r.status !== "ok") notice = "Thanks. Your post is being reviewed before it appears."; });
   }
   if (e.target.id === "replyForm") {
     const t = $("replyText").value.trim(); if (!t || !D.thread) return;
-    return act(async () => { const r = await store.addPost(t, D.thread.post.topic, D.thread.post.id); if (r.status !== "ok") notice = "Thanks. Your reply is being reviewed before it appears."; });
+    return act(async () => { const r = await store.addPost(t, D.thread.post.topic, D.thread.post.id, aiOk()); if (r.status !== "ok") notice = "Thanks. Your reply is being reviewed before it appears."; });
   }
   if (e.target.id === "checkForm") {
     const num = id => { const el = $(id), v = el ? el.value.trim().replace(",", ".") : ""; return v === "" ? null : Number(v); };
