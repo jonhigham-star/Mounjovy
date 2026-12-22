@@ -266,7 +266,7 @@ const V = {
         : `<button id="delAcc">Delete my account</button>`}</div>`
 };
 
-async function render() {
+async function render(before) {
   const h = (location.hash || "").slice(1);
   topic = h.startsWith("forum-") ? h.slice(6) : null;
   postId = h.startsWith("post-") ? h.slice(5) : null;
@@ -292,11 +292,12 @@ async function render() {
       } else if (topic) { D.posts = await store.posts(topic); D.postsIn = topic; } else D.counts = await store.topicCounts(); }
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
     }
-  } catch (e) { notice = e.message; if (!P) r = "welcome"; }
+  } catch (e) { notice = navigator.onLine === false ? "You look offline. Check your connection and try again." : e.message; if (!P) r = "welcome"; }
   const key = r + (topic || "") + (postId || ""); $("view").classList.toggle("enter", key !== lastR); lastR = key;
   if (r !== "home") logging = false;
   const now = r === "forum" ? h : r, moved = now !== page; if (moved) { if (page) spots[page] = scrollY; page = now; creating = false; draft = {}; }
   if (r === "forum") follow(h);
+  if (before) before();
   $("view").innerHTML = V[r]();
   if (moved) window.scrollTo(0, (r === "forum" && spots[h]) || 0);
   justLogged = false;
@@ -476,8 +477,44 @@ async function share() {
   await render(); window.scrollTo(0, 0);
 }
 
+// Pull down from the top of any page to load it again. Anything half typed or ticked is put back afterwards.
+const PULL = 60; let pull = null, refreshing = false;
+function showPull(d, live) {
+  const s = $("pull"), v = $("view"); s.classList.toggle("live", live); v.classList.toggle("pulling", live);
+  v.style.transform = d ? `translateY(${d}px)` : ""; s.style.opacity = Math.min(1, d / PULL); s.style.setProperty("--turn", d / PULL * 270 + "deg");
+}
+async function refresh() {
+  refreshing = true; showPull(PULL, false); $("pull").classList.add("spin"); $("pullMsg").textContent = "Refreshing";
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const typed = () => [...$("view").querySelectorAll("textarea,input:not([type=checkbox]):not([type=time])")].filter(x => x.id && x.value !== x.defaultValue).map(x => [x.id, x.value]);
+  D.postsIn = null;
+  let keep = [], tick = false, fx = [];
+  const load = render(() => { keep = typed(); tick = aiOk(); fx = [...document.querySelectorAll("[data-fx][aria-pressed=true]")].map(x => x.dataset.fx); }).then(() => {
+    keep.forEach(([id, v]) => { if ($(id)) $(id).value = v; });
+    if (tick && $("aiPost")) $("aiPost").checked = true;
+    document.querySelectorAll("[data-fx]").forEach(x => { if (fx.includes(x.dataset.fx)) x.setAttribute("aria-pressed", "true"); });
+  });
+  await Promise.race([Promise.all([load, wait(500)]), wait(15000)]);
+  showPull(0, false); $("pull").classList.remove("spin"); $("pullMsg").textContent = "Up to date"; refreshing = false;
+}
+document.addEventListener("touchstart", e => {
+  pull = null;
+  if (refreshing || e.touches.length > 1 || scrollY > 0 || $("tabs").hidden || !$("lock").hidden || e.target.closest("nav,input,textarea,select")) return;
+  pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0, on: false };
+}, { passive: true });
+document.addEventListener("touchmove", e => {
+  if (!pull) return;
+  const dx = e.touches[0].clientX - pull.x, dy = e.touches[0].clientY - pull.y;
+  if (e.touches.length > 1 || (!pull.on && (dy < 0 || Math.abs(dx) > dy))) { if (pull.on) showPull(0, false); pull = null; return; }
+  if (!pull.on && dy < 6) return;
+  pull.on = true; if (e.cancelable) e.preventDefault();
+  pull.d = Math.min(PULL * 1.5, Math.max(0, dy * .5)); showPull(pull.d, true);
+}, { passive: false });
+const letGo = e => { const p = pull; pull = null; if (!p || !p.on) return; if (e.type === "touchend" && p.d >= PULL) refresh(); else showPull(0, false); };
+document.addEventListener("touchend", letGo); document.addEventListener("touchcancel", letGo);
+
 history.scrollRestoration = "manual";
-addEventListener("hashchange", render);
+addEventListener("hashchange", () => render());
 phone.startLock();
 try { store = await makeStore(CONFIG); $("modeTag").hidden = !store.demo; await render(); phone.onAlertTap(go).catch(() => {}); }
 catch (e) { $("view").innerHTML = `<div class="note err">Mounjovy could not start. Check your connection and reload.</div>`; }

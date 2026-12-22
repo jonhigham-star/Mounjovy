@@ -220,3 +220,12 @@ label.check strong{font-size:15px}
 .bubble{align-self:flex-start;max-width:88%;background:var(--surface);border-radius:4px 20px 20px 20px;padding:12px 16px;box-shadow:var(--shadow);overflow-wrap:anywhere}
 .bubble.mine{align-self:flex-end;background:var(--soft);border-radius:20px 4px 20px 20px}
 .bubble p{margin:0}.bubble .who{color:var(--muted);margin-bottom:4px}.bubble .postacts{margin-top:6px}
+/* Pull down to refresh */
+.pull{position:relative;height:0;z-index:1;opacity:0;pointer-events:none;transition:opacity .25s}
+.pull svg{position:absolute;left:50%;top:14px;width:28px;height:28px;margin-left:-14px;fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:72 100;transform:rotate(var(--turn,0deg))}
+.pull.live{transition:none}
+.pull.spin svg{animation:pullspin .8s linear infinite}
+@keyframes pullspin{to{transform:rotate(calc(var(--turn,0deg) + 360deg))}}
+#view{transition:transform .28s var(--ease)}
+#view.pulling{transition:none}
+.sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
