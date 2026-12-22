@@ -47,6 +47,7 @@ Do not add medicine brand names as keywords. Apple rejects listings that use oth
 - **Privacy Policy URL:** https://mounjovy.com/privacy.html
 - **Support URL:** https://mounjovy.com
 - **Marketing URL:** https://mounjovy.com
+- **Copyright:** 2026 Henderson Trading Limited
 
 ## App Review notes
 - Provide a demo account: create a test member in the app and give its email and password here. Apple will not review an app they cannot sign in to.
@@ -62,7 +63,7 @@ Do not add medicine brand names as keywords. Apple rejects listings that use oth
 - Not used for tracking. Not sold. Used for app functionality only.
 
 ## Before submitting
-- Fill in the company name, address and contact email on the privacy and terms pages, and have them legally reviewed.
+- Have the privacy policy and terms checked by a solicitor.
+- Convert the Apple Developer membership from Individual to Organisation (Henderson Trading Limited). Guideline 5.1.1(ix): health apps that hold sensitive information should be submitted by a company, not an individual. Needs a D-U-N-S number.
 - Settle the app name. It is formed from two registered medicine brand names, which is a likely rejection reason and a legal risk.
-- Switch signing in Xcode from "Personal Team" to the paid developer team.
 - Subscriptions sold inside the iPhone app must use Apple's in-app purchase. While the launch-period switch is on, the app is free and has no purchase screen.
