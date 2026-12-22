@@ -46,7 +46,7 @@ exports.handler = async event => {
     if (b.action === "check_ai") {
       const { info, PAGES } = require("../lib/medicine-info.js");
       const [key, ...pages] = await Promise.all([
-        !env.ANTHROPIC_API_KEY ? "No key added yet" : claude("Reply with the word ready.", [{ role: "user", content: "Ready?" }], 10).then(() => "Working").catch(e => /40[13]/.test(e.message) ? "The key was refused" : /400|429/.test(e.message) ? "The key works but the account may have no credit" : "Not answering: " + e.message),
+        !env.ANTHROPIC_API_KEY ? "No key added yet" : claude("Reply with the word ready.", [{ role: "user", content: "Ready?" }], 1000).then(() => "Working").catch(e => /40[13]/.test(e.message) ? "The key was refused" : /400|429/.test(e.message) ? "The key works but the account may have no credit" : "Not answering: " + e.message),
         ...Object.keys(PAGES).map(async d => { const i = await info(d); return { drug: d, ok: !!i, guide: !!i?.guide, size: i ? i.page.length + i.guide.length : 0 }; })
       ]);
       return json(200, { key, pages });

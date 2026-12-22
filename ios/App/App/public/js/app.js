@@ -45,7 +45,7 @@ const hero = (drug, dose, last, rot, pop) => {
 };
 let lastR = null, justLogged = false;
 
-const SUGGESTED = ["I feel sick after my injection. Is that normal?", "I missed my dose. What do I do?", "How should I store my pen?"];
+const SUGGESTED = ["I feel sick after my injection. What helps?", "I missed my injection. What do I do?", "What should I eat on this medicine?", "I'm constipated. What can I do?", "How should I store my pen?"];
 
 const note = () => notice ? `<div class="note err" role="alert">${esc(notice)}</div>` : "";
 const paywall = what => `<div class="panel"><h2>${what} is for subscribers</h2>

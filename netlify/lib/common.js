@@ -31,16 +31,19 @@ async function db(path, opts = {}) {
 }
 const getProfile = async id => (await db(`profiles?id=eq.${encodeURIComponent(id)}&select=*`))[0] || null;
 
-// One call to the AI model.
-async function claude(system, messages, max_tokens = 500) {
+// One call to the AI model. It thinks before it writes, and the thinking counts towards max_tokens, so the limit
+// must leave plenty of room. A reply with no text is a failure, never an answer.
+async function claude(system, messages, max_tokens = 4000, effort = "low") {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.ANTHROPIC_MODEL || "claude-haiku-5-5", max_tokens, system, messages })
+    body: JSON.stringify({ model: env.ANTHROPIC_MODEL || "claude-haiku-5-5", max_tokens, output_config: { effort }, system, messages })
   });
   if (!r.ok) throw new Error(`AI error ${r.status}`);
   const j = await r.json();
-  return (j.content || []).filter(c => c.type === "text").map(c => c.text).join("").trim();
+  const text = (j.content || []).filter(c => c.type === "text").map(c => c.text).join("").trim();
+  if (!text) throw new Error(`AI sent no text (${j.stop_reason})`);
+  return text;
 }
 
 // Paid members always have access; while the launch switch is on, every approved member does.

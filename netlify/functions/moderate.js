@@ -60,7 +60,7 @@ exports.handler = async event => {
     // If the check fails for any reason, hold the post rather than show it.
     let verdict = { status: "hold", reason: profile.ai_forum_at ? "Automatic check unavailable" : "Member chose a person to check it" };
     if (profile.ai_forum_at) try {
-      const raw = await claude(SYSTEM, [{ role: "user", content: `POST:\n${body}` }], 100);
+      const raw = await claude(SYSTEM, [{ role: "user", content: `POST:\n${body}` }], 2000);
       const v = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
       if (["ok", "hold", "flag"].includes(v.status)) verdict = { status: v.status, reason: String(v.reason || "").slice(0, 120) };
     } catch (e) { console.error(e); }
