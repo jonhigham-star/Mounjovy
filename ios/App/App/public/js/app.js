@@ -56,14 +56,21 @@ const paywall = what => `<div class="panel"><h2>${what} is for subscribers</h2>
 // Asked once: may Anthropic's AI check this member's posts? If not, a person does it.
 const aiTick = () => P.ai_forum_at ? "" : `<label class="check" for="aiPost"><input type="checkbox" id="aiPost"><span>Let Anthropic's AI check my posts, so they can appear straight away. It sees the text of the post, not my name. If I leave this unticked, a person checks them and it takes longer.</span></label>`;
 const aiOk = () => !!$("aiPost")?.checked;
-const phonePanel = () => { const p = phone.prefs(), i = phoneInfo; return `<div class="panel"><h2>Reminders and app lock</h2>
+const phonePanel = () => { const p = phone.prefs(), i = phoneInfo; return `<div class="panel"><h2>Notifications and app lock</h2>
       <label class="check" for="setRemind"><input type="checkbox" id="setRemind" ${p.remind ? "checked" : ""}><span><strong>Pen-day reminders</strong><br>A notification on the day your next injection is due, and one the day after if you haven't logged it.</span></label>
-      ${p.remind ? `${i.allowed ? "" : `<div class="note warn">Notifications are switched off for Mounjovy. Turn them on in your phone's settings, under Notifications.</div>`}
+      ${!i.allowed && (p.remind || p.replies || p.videos) ? `<div class="note warn">Notifications are switched off for Mounjovy. Turn them on in your phone's settings, under Notifications.</div>` : ""}
+      ${p.remind ? `
       <label for="setTime">Remind me at</label><input type="time" id="setTime" value="${esc(p.time)}" required>
       <label class="check" for="setEve"><input type="checkbox" id="setEve" ${p.eve ? "checked" : ""}><span>Remind me the day before as well</span></label>
       ${i.due ? "" : `<p class="small muted">Log your first injection and your reminders start from there.</p>`}` : ""}
+      <label class="check" for="setReplies"><input type="checkbox" id="setReplies" ${p.replies ? "checked" : ""}><span><strong>Forum replies</strong><br>A notification when someone replies to a post you started.</span></label>
+      <label class="check" for="setVideos"><input type="checkbox" id="setVideos" ${p.videos ? "checked" : ""}><span><strong>New guide videos</strong><br>A notification when a new video is added to Guides.</span></label>
       <label class="check" for="setLock"><input type="checkbox" id="setLock" ${p.lock ? "checked" : ""}><span><strong>App lock</strong><br>Ask for ${esc(i.lock)} when the app is opened, or after a minute away from it.</span></label>
-      <p class="small muted">These settings stay on this phone. Reminders never name your medicine.</p></div>`; };
+      <p class="small muted">Reminders and the app lock stay on this phone. Notifications never name your medicine or show what anyone wrote.</p></div>`; };
+
+// Offered once on the Forum and Guides tabs of the phone app.
+const alertNudge = () => { const p = phone.prefs(); return phone.isPhone() && !p.replies && !p.videos && !p.askedAlerts ? `<div class="panel"><h2>Get told what's new</h2><p class="muted">Get a notification when someone replies to a post you started, or when a new guide video is added.</p>
+  <div class="row"><button class="primary" id="alertsOn">Turn on</button><button id="alertsNo">Not now</button></div></div>` : ""; };
 
 const V = {
   welcome: () => intro ? `<div class="slides" id="slides" tabindex="0" aria-label="What Mounjovy does">${SLIDES.map(s => `<section class="slide hero"><div class="art">${ART[s.art]}</div><div><h2>${s.title}</h2><p>${s.text}</p></div></section>`).join("")}</div>
@@ -152,7 +159,7 @@ const V = {
   guides: () => {
     const d = DRUGS[P.drug], vids = D.videos || [];
     return `<h1>Guides</h1>
-    <p class="muted">Short videos to watch whenever you need them.</p>
+    <p class="muted">Short videos to watch whenever you need them.</p>${note()}${alertNudge()}
     ${vids.length ? vids.map(v => `<div class="panel"><h2>${esc(v.title)}</h2>
       <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.youtube)}" title="${esc(v.title)}" allowfullscreen loading="lazy"></iframe></div></div>`).join("")
       : `<div class="panel"><div class="note info">Guide videos are coming soon.</div></div>`}
@@ -180,10 +187,10 @@ const V = {
     }
     const t = TOPICS.find(t => t.id === topic);
     // Level 1: the topics.
-    if (!t) return `<h1>Forum</h1><p class="muted">Pick a topic to read and post.</p>${note()}
+    if (!t) return `<h1>Forum</h1><p class="muted">Pick a topic to read and post.</p>${note()}${alertNudge()}
       ${TOPICS.map(t => `<button class="topic" data-go="forum-${t.id}"><span class="topic-ic" aria-hidden="true">${t.name[0]}</span><span class="topic-tx"><strong>${t.name}</strong><span class="small muted">${t.about}</span></span><span class="pill">${D.counts[t.id] || 0}</span></button>`).join("")}`;
     // Level 2: the posts in one topic.
-    return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}
+    return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}${alertNudge()}
       ${D.posts.filter(seen).map(p => `<button class="topic thread" data-go="post-${esc(p.id)}"><span class="topic-tx"><span class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</span><span class="excerpt">${esc(p.body.length > 140 ? p.body.slice(0, 140) + "…" : p.body)}</span></span><span class="pill">${p.replies} ${p.replies === 1 ? "reply" : "replies"}</span></button>`).join("") || `<p class="muted">No posts in this topic yet. Start the first one below.</p>`}
       <form class="panel" id="postForm"><label for="postText">Start a new post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea>${aiTick()}<button class="primary">Post</button>
         <p class="small muted">Every post is checked before it shows.</p></form>`;
@@ -240,6 +247,7 @@ async function render() {
       if (r === "forum" || r === "more") D.blocks = await store.blocks().catch(() => []);
       if (r === "home" || r === "progress") [D.logs, D.checkins] = await Promise.all([store.logs(), store.checkins()]);
       if (r === "home") phone.syncReminders(lastLog()).catch(() => {});
+      if (P.approved !== false) phone.refreshAlerts(store.saveAlerts).catch(() => {});
       phoneInfo = null;
       if (r === "more" && phone.isPhone()) { D.logs = await store.logs(); phoneInfo = { allowed: await phone.remindersAllowed().catch(() => true), lock: (await phone.lockInfo().catch(() => ({ name: "your passcode" }))).name, due: !!lastLog() }; }
       if (r === "guides") D.videos = await store.videos().catch(() => []);
@@ -311,13 +319,15 @@ document.addEventListener("click", e => {
   if (b.id === "verifyResend") return act(async () => { await store.resendVerify(verify); sent = true; });
   if (b.id === "delAcc") { confirmDelAcc = true; return render(); }
   if (b.id === "delAccNo") { confirmDelAcc = false; return render(); }
-  if (b.id === "delAccYes") return act(async () => { await store.deleteAccount(); await phone.forget(); confirmDelAcc = false; chat = []; location.hash = ""; notice = "Your account has been deleted."; });
-  if (b.id === "signOut" || b.id === "lockOut") return act(async () => { await store.signOut(); await phone.forget(); chat = []; location.hash = ""; });
+  if (b.id === "delAccYes") return act(async () => { await phone.dropAlerts(store.saveAlerts); await store.deleteAccount(); await phone.forget(); confirmDelAcc = false; chat = []; location.hash = ""; notice = "Your account has been deleted."; });
+  if (b.id === "signOut" || b.id === "lockOut") return act(async () => { await phone.dropAlerts(store.saveAlerts); await store.signOut(); await phone.forget(); chat = []; location.hash = ""; });
   if (b.id === "unlockBtn") return phone.unlock();
   if (b.id === "aiYes") return act(() => store.aiConsent("chat", true));
   if (b.id === "aiNo") return act(async () => { await store.aiConsent("chat", false); chat = []; });
   if (b.id === "aiForumOff") return act(() => store.aiConsent("forum", false));
   if (b.id === "remindOn") return act(() => remind(true));
+  if (b.id === "alertsOn") return act(() => phone.setAlerts({ replies: true, videos: true }, store.saveAlerts));
+  if (b.id === "alertsNo") { phone.setPrefs({ askedAlerts: true }); return render(); }
   if (b.id === "remindNo") { phone.setPrefs({ asked: true }); return render(); }
 });
 
@@ -330,6 +340,8 @@ async function remind(on) {
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "setRemind") return act(() => remind(t.checked));
+  if (t.id === "setReplies") return act(() => phone.setAlerts({ replies: t.checked }, store.saveAlerts));
+  if (t.id === "setVideos") return act(() => phone.setAlerts({ videos: t.checked }, store.saveAlerts));
   if (t.id === "setEve") return act(() => { phone.setPrefs({ eve: t.checked }); return phone.syncReminders(lastLog()); });
   if (t.id === "setTime" && t.value) { phone.setPrefs({ time: t.value }); phone.syncReminders(lastLog()).catch(() => {}); }
   if (t.id === "setLock") return act(() => t.checked ? phone.turnOnLock() : phone.turnOffLock());
@@ -412,5 +424,5 @@ async function share() {
 
 addEventListener("hashchange", render);
 phone.startLock();
-try { store = await makeStore(CONFIG); $("modeTag").hidden = !store.demo; await render(); }
+try { store = await makeStore(CONFIG); $("modeTag").hidden = !store.demo; await render(); phone.onAlertTap(go).catch(() => {}); }
 catch (e) { $("view").innerHTML = `<div class="note err">Mounjovy could not start. Check your connection and reload.</div>`; }

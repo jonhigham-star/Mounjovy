@@ -27,7 +27,8 @@ async function db(path, opts = {}) {
     }
   });
   if (!r.ok) throw new Error(`Database error ${r.status}`);
-  return r.status === 204 ? null : r.json();
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
 }
 const getProfile = async id => (await db(`profiles?id=eq.${encodeURIComponent(id)}&select=*`))[0] || null;
 

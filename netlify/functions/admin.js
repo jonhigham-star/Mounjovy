@@ -1,5 +1,6 @@
 // Owner-only back end. Every call checks the caller is an owner before doing anything.
 const { env, json, preflight, getUser, getProfile, db, claude } = require("../lib/common.js");
+const { pushReady, send, notifyReply, notifyVideo } = require("../lib/push.js");
 
 const patch = (path, body) => db(path, { method: "PATCH", body: JSON.stringify(body) });
 
@@ -24,19 +25,21 @@ exports.handler = async event => {
 
     const b = JSON.parse(event.body || "{}");
     if (b.action === "overview") {
-      const [members, posts, settings, mail, videos, recent] = await Promise.all([
+      const [members, posts, settings, mail, videos, recent, phones] = await Promise.all([
         db("profiles?select=id,username,drug,dose,subscribed,approved,is_owner,created_at&order=created_at.desc&limit=500"),
         db("posts?status=in.(hold,flag)&select=id,username,drug,topic,parent_id,body,status,reason,created_at&order=created_at.desc&limit=200"),
         db("settings?id=eq.1&select=*"),
         emails(),
         db("guides?select=id,title,youtube&order=created_at.asc"),
-        db("posts?status=eq.ok&select=id,username,drug,topic,parent_id,body,created_at&order=created_at.desc&limit=50")
+        db("posts?status=eq.ok&select=id,username,drug,topic,parent_id,body,created_at&order=created_at.desc&limit=50"),
+        db("push_devices?select=replies,videos&limit=5000").catch(() => [])
       ]);
       return json(200, {
         members: members.map(m => ({ ...m, email: mail[m.id] || "" })),
         posts,
         recent,
         videos,
+        push: { ready: pushReady(), replies: phones.filter(p => p.replies).length, videos: phones.filter(p => p.videos).length },
         require_approval: !!settings[0]?.require_approval,
         free_access: settings[0]?.free_access !== false,
         assistant_enabled: !!settings[0]?.assistant_enabled
@@ -66,6 +69,7 @@ exports.handler = async event => {
       const where = `posts?id=eq.${encodeURIComponent(b.id)}`;
       if (b.status === "ok") await patch(where, { status: "ok", reviewed: true }).catch(() => patch(where, { status: "ok" }));
       else await patch(where, { status: b.status });
+      if (b.status === "ok") await notifyReply(b.id);
       return json(200, { ok: true });
     }
     if (b.action === "video") {
@@ -78,7 +82,14 @@ exports.handler = async event => {
       if (!title) return json(400, { error: "Give the video a title." });
       if (!/^[A-Za-z0-9_-]{11}$/.test(b.youtube || "")) return json(400, { error: "That doesn't look like a YouTube link." });
       await db("guides", { method: "POST", body: JSON.stringify({ title, youtube: b.youtube }) });
-      return json(200, { ok: true });
+      return json(200, { ok: true, told: b.tell === true ? await notifyVideo() : null });
+    }
+    // Sends one notification to the owner's own phones, to prove the set-up works.
+    if (b.action === "push_test") {
+      if (!pushReady()) return json(400, { error: "Apple's notification key hasn't been added yet." });
+      const mine = await db(`push_devices?user_id=eq.${user.id}&select=token,sandbox`);
+      if (!mine.length) return json(400, { error: "Turn notifications on in the app on your own phone first, under More." });
+      return json(200, await send(mine, { title: "Notifications are working", body: "This is a test from your Mounjovy admin page.", go: "home" }));
     }
     if (b.action === "setting") {
       const body = {};

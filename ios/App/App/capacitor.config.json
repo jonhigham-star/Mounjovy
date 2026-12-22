@@ -2,8 +2,17 @@
 	"appId": "com.mounjovy.app",
 	"appName": "Mounjovy",
 	"webDir": "www/app",
+	"plugins": {
+		"PushNotifications": {
+			"presentationOptions": [
+				"alert",
+				"sound"
+			]
+		}
+	},
 	"packageClassList": [
 		"BiometricAuthNative",
-		"LocalNotificationsPlugin"
+		"LocalNotificationsPlugin",
+		"PushNotificationsPlugin"
 	]
 }

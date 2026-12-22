@@ -6,10 +6,10 @@ const tname = id => (TOPICS.find(t => t.id === id) || { name: "General chat" }).
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const day = d => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
-let ai = null;
+let ai = null, good = "";
 let store, notice = "", O = null;
 
-const note = () => notice ? `<div class="note err" role="alert">${esc(notice)}</div>` : "";
+const note = () => (good ? `<div class="note info" role="status">${esc(good)}</div>` : "") + (notice ? `<div class="note err" role="alert">${esc(notice)}</div>` : "");
 
 const login = () => `<h1>Owner sign-in</h1>${note()}
   <form class="panel" id="loginForm" style="max-width:420px">
@@ -47,7 +47,11 @@ const dash = () => {
     ${(O.videos || []).map(v => `<div class="row between"><span><strong>${esc(v.title)}</strong> · <a href="https://youtu.be/${esc(v.youtube)}" target="_blank" rel="noopener">youtu.be/${esc(v.youtube)}</a></span><button data-video-del="${esc(v.id)}">Remove</button></div>`).join("") || `<p class="muted">No videos yet.</p>`}
     <label for="vTitle">Title</label><input id="vTitle" maxlength="120" placeholder="How to check the flow on a new pen">
     <label for="vLink">YouTube link</label><input id="vLink" placeholder="https://youtu.be/…">
+    <label class="switch" for="vTell"><input type="checkbox" id="vTell" checked> Tell members with a phone notification</label>
     <div class="row" style="margin-top:8px"><button id="vAdd">Add video</button></div></div>
+  <div class="panel"><h2>Phone notifications</h2>
+    ${O.push?.ready ? `<p class="small muted">Members who switched them on hear about replies to posts they started, and new guide videos. Phones signed up: ${O.push.replies} for replies, ${O.push.videos} for videos.</p>
+    <div class="row"><button id="pushTest">Send a test to my phone</button></div>` : `<div class="note warn">Not switched on yet. Apple's notification key still needs adding in Netlify.</div>`}</div>
   <div class="panel"><h2>Members</h2><div class="scroll"><table>
     <thead><tr><th>Username</th><th>Email</th><th>Medicine</th><th>Joined</th><th>Status</th><th>Subscription</th><th>Actions</th></tr></thead>
     <tbody>${m.map(x => `<tr><td>${esc(x.username)}${x.is_owner ? ` <span class="pill">Owner</span>` : ""}</td><td>${esc(x.email)}</td><td>${esc(x.drug || "")} ${esc(x.dose || "")}</td><td>${day(x.created_at)}</td>
@@ -67,7 +71,7 @@ async function render() {
   } catch (e) {
     $("view").innerHTML = `<h1>Mounjovy admin</h1><div class="note err">${esc(e.message)}</div><div class="row"><button id="signOut">Sign out</button></div>`;
   }
-  notice = "";
+  notice = good = "";
 }
 const act = async fn => { try { await fn(); } catch (e) { notice = e.message; } await render(); };
 
@@ -77,11 +81,13 @@ document.addEventListener("click", e => {
   if (b.dataset.post) return act(() => store.admin({ action: "post", id: b.dataset.post, status: b.dataset.status }));
   if (b.dataset.videoDel) return act(() => store.admin({ action: "video", id: b.dataset.videoDel, remove: true }));
   if (b.id === "aiCheck") { b.disabled = true; b.textContent = "Checking…"; return act(async () => { ai = await store.admin({ action: "check_ai" }); }); }
+  if (b.id === "pushTest") { b.disabled = true; return act(async () => { const t = await store.admin({ action: "push_test" }); if (!t.sent) throw new Error(`Apple didn't accept the test${t.reason ? ": " + t.reason : ""}.`); good = "Test sent. It should be on your phone now."; }); }
   if (b.id === "vAdd") {
     const title = $("vTitle").value.trim(), raw = $("vLink").value.trim(), id = ytId(raw);
     if (!title) { notice = "Give the video a title."; return render(); }
     if (!id) { notice = "That doesn't look like a YouTube link."; return render(); }
-    return act(() => store.admin({ action: "video", title, youtube: id }));
+    const tell = $("vTell").checked; b.disabled = true;
+    return act(async () => { const t = (await store.admin({ action: "video", title, youtube: id, tell })).told; good = "Video added." + (!t ? "" : t.off ? " No notification was sent, because Apple's key hasn't been added yet." : ` Notification sent to ${t.sent} ${t.sent === 1 ? "phone" : "phones"}.` + (t.failed ? ` ${t.failed} couldn't be reached: ${t.reason}.` : "")); });
   }
   if (b.dataset.member) {
     const p = { action: "member", id: b.dataset.member };

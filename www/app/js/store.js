@@ -118,6 +118,7 @@ async function live(cfg) {
     async unblock(id) { ok(await sb.from("blocks").delete().eq("user_id", await uid()).eq("blocked_id", id)); },
     async deleteAccount() { await api("account", { action: "delete" }); await sb.auth.signOut({ scope: "local" }); },
     async aiConsent(what, agree) { await api("assistant", { action: "consent", what, agree }); },
+    async saveAlerts(a) { await api("push", a); },
     async ask(question, history) { return (await api("assistant", { question, history })).answer; },
     async subscribe() { const { url } = await api("checkout", { origin: location.origin }); location.href = url; },
     async unsubscribe() { const { url } = await api("checkout", { origin: location.origin, portal: true }); location.href = url; },
@@ -205,6 +206,7 @@ function demo() {
     async unblock(id) { S.blocks = (S.blocks || []).filter(b => b.blocked_id !== id); save(); },
     async deleteAccount() { const me = S.user; S.posts = S.posts.filter(p => p.username !== me); Object.assign(S, { user: null, drug: null, dose: null, subscribed: false, logs: [], blocks: [] }); save(); },
     async aiConsent(what, agree) { S["ai_" + what] = agree ? new Date().toISOString() : null; save(); },
+    async saveAlerts() {},
     async ask() { return "This is demo mode, so there is no live assistant yet. Once the app is connected, answers come from UK public medicine information, and anything worrying is passed to a pharmacist or doctor."; },
     async subscribe() { S.subscribed = true; save(); },
     async unsubscribe() { S.subscribed = false; save(); }

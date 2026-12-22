@@ -1,5 +1,13 @@
 {
   "appId": "com.mounjovy.app",
   "appName": "Mounjovy",
-  "webDir": "www/app"
+  "webDir": "www/app",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": [
+        "alert",
+        "sound"
+      ]
+    }
+  }
 }

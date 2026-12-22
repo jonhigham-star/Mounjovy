@@ -2,6 +2,7 @@
 // ok = shown, hold = hidden until the owner approves, flag = hidden and marked serious.
 const { env, json, preflight, getUser, getProfile, db, claude, hasAccess } = require("../lib/common.js");
 const TOPIC_IDS = require("../lib/topics.js");
+const { notifyReply } = require("../lib/push.js");
 
 const SYSTEM = `You moderate a peer-support forum for adults on prescribed weight loss injections. Classify one post.
 
@@ -66,8 +67,9 @@ exports.handler = async event => {
     } catch (e) { console.error(e); }
 
     const post = { user_id: user.id, username: profile.username, drug: profile.drug, topic, parent_id, body, status: verdict.status, reason: verdict.reason };
-    await db("posts", { method: "POST", body: JSON.stringify(post) });
+    const saved = (await db("posts", { method: "POST", body: JSON.stringify(post) }))[0];
     if (verdict.status !== "ok") await notifyOwner(post);
+    else if (parent_id) await notifyReply(saved.id);
     return json(200, { status: verdict.status });
   } catch (e) {
     console.error(e);

@@ -1,7 +1,7 @@
-// Features that only exist in the installed phone app: pen-day reminders and the app lock.
-// Settings stay on the phone. Reminders are scheduled on the phone and nothing is sent to a server.
+// Features that only exist in the installed phone app: pen-day reminders, forum and guide alerts, and the app lock.
+// Reminders and the lock stay on the phone. Alerts come from the server, so it holds this phone's address while they are on.
 const KEY = "mounjovy-phone", IDS = [701, 702, 703], GRACE = 60000;
-const DEFAULTS = { remind: false, time: "09:00", eve: false, lock: false, asked: false };
+const DEFAULTS = { remind: false, time: "09:00", eve: false, lock: false, asked: false, replies: false, videos: false, askedAlerts: false };
 
 export const isPhone = () => { try { return !!window.Capacitor?.isNativePlatform?.(); } catch (e) { return false; } };
 export const prefs = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { return { ...DEFAULTS }; } };
@@ -44,6 +44,56 @@ export async function remindersAllowed() {
   return (await N.checkPermissions()).display === "granted";
 }
 
+/* ---------- Forum and guide alerts ---------- */
+let refreshed = false;
+// The address Apple gives this phone for notifications.
+async function address() {
+  const { PushNotifications: P } = await native();
+  let subs = [], t;
+  try {
+    return await new Promise((resolve, reject) => {
+      t = setTimeout(() => reject(new Error("no answer")), 20000);
+      Promise.all([
+        P.addListener("registration", r => resolve(r.value.toLowerCase())),
+        P.addListener("registrationError", e => reject(new Error(e.error)))
+      ]).then(s => { subs = s; return P.register(); }).catch(reject);
+    });
+  } finally { clearTimeout(t); subs.forEach(s => s.remove()); }
+}
+// "save" stores the choice on the server. The switch only moves once that has worked.
+export async function setAlerts(change, save) {
+  const p = { ...prefs(), ...change };
+  if ((change.replies || change.videos) && !(await allowReminders())) {
+    setPrefs({ askedAlerts: true });
+    throw new Error("Notifications are switched off for Mounjovy. Turn them on in your phone's settings, under Notifications, then try again.");
+  }
+  let token;
+  try { token = await address(); } catch (e) { console.error(e); throw new Error("Your phone couldn't change notifications just now. Check your connection and try again."); }
+  await save({ token, replies: p.replies, videos: p.videos });
+  refreshed = true;
+  setPrefs({ replies: p.replies, videos: p.videos, askedAlerts: true });
+}
+// Phones change address now and then, so the server is told the current one each time the app is opened.
+export async function refreshAlerts(save) {
+  const p = prefs();
+  if (refreshed || !isPhone() || !(p.replies || p.videos)) return;
+  refreshed = true;
+  try { if (await remindersAllowed()) await save({ token: await address(), replies: p.replies, videos: p.videos }); }
+  catch (e) { refreshed = false; throw e; }
+}
+// Before signing out: take this phone off the list, without holding up the sign-out if there is no connection.
+export async function dropAlerts(save) {
+  const p = prefs();
+  if (!isPhone() || !(p.replies || p.videos)) return;
+  await Promise.race([address().then(token => save({ token, replies: false, videos: false })), new Promise(r => setTimeout(r, 5000))]).catch(() => {});
+}
+// Tapping a notification opens what it is about.
+export async function onAlertTap(go) {
+  if (!isPhone()) return;
+  const { PushNotifications: P } = await native();
+  await P.addListener("pushNotificationActionPerformed", e => { const to = String(e.notification?.data?.go || ""); if (/^(home|guides|post-\d+)$/.test(to)) go(to); });
+}
+
 /* ---------- App lock ---------- */
 const NAMES = { 1: "Touch ID", 2: "Face ID", 3: "fingerprint", 4: "face unlock", 5: "iris unlock" };
 export async function lockInfo() {
@@ -81,8 +131,9 @@ export async function unlock() {
 export async function forget() {
   if (!isPhone()) return;
   try { localStorage.removeItem(KEY); } catch (e) {}
-  locked = false; cover(false);
+  refreshed = false; locked = false; cover(false);
   await syncReminders(0).catch(() => {});
+  await native().then(m => m.PushNotifications.unregister()).catch(() => {});
 }
 export function startLock() {
   if (!isPhone()) return;
