@@ -29,8 +29,12 @@ PRIVATE
 - Delete your account and everything in it from inside the app
 
 LEARN
-- Step-by-step guides matched to your pen and dose
-- Clear safety information about unlicensed products
+- Watch step-by-step pen videos
+- Read clear safety information about unlicensed products
+
+ASK
+- Put everyday questions to the Mounjovy AI assistant, which works from UK public medicine information
+- It can be wrong, and it never replaces your pharmacist or prescriber. In an emergency, call 999
 
 TALK
 - A members' forum with topics from your first week to maintenance
