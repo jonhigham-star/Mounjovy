@@ -209,3 +209,8 @@ label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-si
 .lock h1{font-size:26px;color:inherit} .lock img{border-radius:18px} .lock p{margin:0;max-width:30ch;color:var(--on-hero-muted)} .lock .herobtn{width:min(100%,280px)}
 input[type="time"]{min-height:50px;-webkit-appearance:none;appearance:none}
 label.check strong{font-size:15px}
+
+/* Forum Back and Forward, always in reach under the header */
+.fbar{position:sticky;top:calc(env(safe-area-inset-top,0px) + 56px);z-index:4;display:flex;gap:8px;padding:2px 0 10px;background:var(--bg)}
+.fbar button{min-height:44px;padding-inline:16px}
+.fbar .up{margin-left:auto}

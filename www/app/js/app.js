@@ -12,6 +12,8 @@ const localDate = () => { const d = new Date(); return new Date(d - d.getTimezon
 
 let store, P = null, authMode = "signup", notice = "", pick = {}, chat = [], confirmDel = null;
 let D = { logs: [], checkins: [], posts: [], flagged: [], videos: [], counts: {}, thread: null, blocks: [] };
+// Forum pages visited, for Back and Forward. "at" is the one on show; "spots" remembers how far down each page was.
+let trail = [], at = -1, spots = {}, page = "";
 let topic = null, postId = null, confirmDelAcc = false, verify = null, sent = false;
 const SITE = CONFIG.API_BASE || "";
 const TM = "Mounjaro® is a registered trade mark of Eli Lilly and Company. Wegovy® is a registered trade mark of Novo Nordisk A/S. Mounjovy is independent and is not affiliated with, endorsed by or sponsored by either company.";
@@ -71,6 +73,18 @@ const phonePanel = () => { const p = phone.prefs(), i = phoneInfo; return `<div 
 // Offered once on the Forum and Guides tabs of the phone app.
 const alertNudge = () => { const p = phone.prefs(); return phone.isPhone() && !p.replies && !p.videos && !p.askedAlerts ? `<div class="panel"><h2>Get told what's new</h2><p class="muted">Get a notification when someone replies to a post you started, or when a new guide video is added.</p>
   <div class="row"><button class="primary" id="alertsOn">Turn on</button><button id="alertsNo">Not now</button></div></div>` : ""; };
+
+const forumBar = up => `<div class="fbar"><button class="small" id="fBack" ${at > 0 ? "" : "disabled"}>‹ Back</button><button class="small" id="fNext" ${at < trail.length - 1 ? "" : "disabled"}>Forward ›</button>${up ? `<button class="small up" data-go="forum">All topics</button>` : ""}</div>`;
+// Keeps the trail in step however someone moves: these buttons, a link, a swipe or a notification.
+function follow(h) {
+  if (h === trail[at]) return;
+  if (at < 0) { // Arrived part-way in, so fill in the pages above for Back to use.
+    const t = postId ? D.thread?.post.topic : null;
+    trail = [...new Set(["forum", ...(t ? ["forum-" + t] : []), h])]; at = trail.length - 1;
+  } else if (h === trail[at - 1]) at--;
+  else if (h === trail[at + 1]) at++;
+  else { trail = [...trail.slice(0, at + 1), h].slice(-50); at = trail.length - 1; delete spots[h]; }
+}
 
 const V = {
   welcome: () => intro ? `<div class="slides" id="slides" tabindex="0" aria-label="What Mounjovy does">${SLIDES.map(s => `<section class="slide hero"><div class="art">${ART[s.art]}</div><div><h2>${s.title}</h2><p>${s.text}</p></div></section>`).join("")}</div>
@@ -177,20 +191,22 @@ const V = {
     // Level 3: one post with its replies.
     if (postId) {
       const th = D.thread, t = th && TOPICS.find(t => t.id === th.post.topic);
-      if (!th || !seen(th.post)) return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>Post not found</h1></div><p class="muted">This post may have been removed.</p>`;
-      return `<div><button class="linkbtn" data-go="forum-${th.post.topic}">‹ ${t ? t.name : "Back"}</button></div>${note()}
+      if (!th || !seen(th.post)) return `${forumBar(true)}<h1>Post not found</h1><p class="muted">This post may have been removed.</p>`;
+      const list = D.posts.filter(seen), i = list.findIndex(p => String(p.id) === String(th.post.id)), prev = list[i - 1], next = i < 0 ? null : list[i + 1];
+      return `${forumBar(true)}${t ? `<p class="small muted">In <button class="linkbtn" data-go="forum-${t.id}">${t.name}</button></p>` : ""}${note()}
         <div class="panel post-main">${who(th.post)}<p>${esc(th.post.body)}</p>${acts(th.post)}</div>
         <h2>${th.replies.length} ${th.replies.length === 1 ? "reply" : "replies"}</h2>
         ${th.replies.filter(seen).map(r => `<div class="panel reply">${who(r)}<p>${esc(r.body)}</p>${acts(r)}</div>`).join("") || `<p class="muted">No replies yet. Be the first.</p>`}
         <form class="panel" id="replyForm"><label for="replyText">Your reply</label><textarea id="replyText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea>${aiTick()}<button class="primary">Reply</button>
-          <p class="small muted">Every reply is checked before it shows.</p></form>`;
+          <p class="small muted">Every reply is checked before it shows.</p></form>
+        ${prev || next ? `<div class="row between"><button data-go="post-${esc(prev?.id)}" ${prev ? "" : "disabled"}>‹ Previous post</button><button data-go="post-${esc(next?.id)}" ${next ? "" : "disabled"}>Next post ›</button></div>` : ""}`;
     }
     const t = TOPICS.find(t => t.id === topic);
     // Level 1: the topics.
-    if (!t) return `<h1>Forum</h1><p class="muted">Pick a topic to read and post.</p>${note()}${alertNudge()}
+    if (!t) return `${forumBar(false)}<h1>Forum</h1><p class="muted">Pick a topic to read and post.</p>${note()}${alertNudge()}
       ${TOPICS.map(t => `<button class="topic" data-go="forum-${t.id}"><span class="topic-ic" aria-hidden="true">${t.name[0]}</span><span class="topic-tx"><strong>${t.name}</strong><span class="small muted">${t.about}</span></span><span class="pill">${D.counts[t.id] || 0}</span></button>`).join("")}`;
     // Level 2: the posts in one topic.
-    return `<div><button class="linkbtn" data-go="forum">‹ All topics</button><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}${alertNudge()}
+    return `${forumBar(true)}<div><h1>${t.name}</h1><p class="muted">${t.about}</p></div>${note()}${alertNudge()}
       ${D.posts.filter(seen).map(p => `<button class="topic thread" data-go="post-${esc(p.id)}"><span class="topic-tx"><span class="small muted">${esc(p.username)}${p.created_at ? " · " + fmt(p.created_at) : ""}</span><span class="excerpt">${esc(p.body.length > 140 ? p.body.slice(0, 140) + "…" : p.body)}</span></span><span class="pill">${p.replies} ${p.replies === 1 ? "reply" : "replies"}</span></button>`).join("") || `<p class="muted">No posts in this topic yet. Start the first one below.</p>`}
       <form class="panel" id="postForm"><label for="postText">Start a new post in ${t.name}</label><textarea id="postText" rows="3" required maxlength="1000" placeholder="Share your experience, not medical advice"></textarea>${aiTick()}<button class="primary">Post</button>
         <p class="small muted">Every post is checked before it shows.</p></form>`;
@@ -251,13 +267,20 @@ async function render() {
       phoneInfo = null;
       if (r === "more" && phone.isPhone()) { D.logs = await store.logs(); phoneInfo = { allowed: await phone.remindersAllowed().catch(() => true), lock: (await phone.lockInfo().catch(() => ({ name: "your passcode" }))).name, due: !!lastLog() }; }
       if (r === "guides") D.videos = await store.videos().catch(() => []);
-      if (r === "forum" && P.subscribed) { if (postId) D.thread = await store.thread(postId); else if (topic) D.posts = await store.posts(topic); else D.counts = await store.topicCounts(); }
+      if (r === "forum" && P.subscribed) { if (postId) {
+        D.thread = await store.thread(postId); const tp = D.thread?.post.topic;
+        // The rest of the topic, for Previous and Next post.
+        if (tp && (D.postsIn !== tp || !D.posts.some(p => String(p.id) === postId))) { D.posts = await store.posts(tp).catch(() => []); D.postsIn = tp; }
+      } else if (topic) { D.posts = await store.posts(topic); D.postsIn = topic; } else D.counts = await store.topicCounts(); }
       if (r === "more" && P.is_owner) D.flagged = await store.flagged();
     }
   } catch (e) { notice = e.message; if (!P) r = "welcome"; }
   const key = r + (topic || "") + (postId || ""); $("view").classList.toggle("enter", key !== lastR); lastR = key;
   if (r !== "home") logging = false;
+  const now = r === "forum" ? h : r, moved = now !== page; if (moved) { if (page) spots[page] = scrollY; page = now; }
+  if (r === "forum") follow(h);
   $("view").innerHTML = V[r]();
+  if (moved) window.scrollTo(0, (r === "forum" && spots[h]) || 0);
   justLogged = false;
   clearInterval(slideTimer);
   if (r === "welcome" && intro && !matchMedia("(prefers-reduced-motion: reduce)").matches) slideTimer = setInterval(() => {
@@ -285,6 +308,8 @@ async function ask(q) {
 
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "fBack" && at > 0) return go(trail[at - 1]);
+  if (b.id === "fNext" && at < trail.length - 1) return go(trail[at + 1]);
   if (b.dataset.go) return go(b.dataset.go);
   if (b.dataset.drug) { pick = { drug: b.dataset.drug, dose: null }; return render(); }
   if (b.dataset.dose) { pick.dose = b.dataset.dose; pick.drug = pick.drug ?? P.drug; return render(); }
@@ -319,8 +344,8 @@ document.addEventListener("click", e => {
   if (b.id === "verifyResend") return act(async () => { await store.resendVerify(verify); sent = true; });
   if (b.id === "delAcc") { confirmDelAcc = true; return render(); }
   if (b.id === "delAccNo") { confirmDelAcc = false; return render(); }
-  if (b.id === "delAccYes") return act(async () => { await phone.dropAlerts(store.saveAlerts); await store.deleteAccount(); await phone.forget(); confirmDelAcc = false; chat = []; location.hash = ""; notice = "Your account has been deleted."; });
-  if (b.id === "signOut" || b.id === "lockOut") return act(async () => { await phone.dropAlerts(store.saveAlerts); await store.signOut(); await phone.forget(); chat = []; location.hash = ""; });
+  if (b.id === "delAccYes") return act(async () => { await phone.dropAlerts(store.saveAlerts); await store.deleteAccount(); await phone.forget(); confirmDelAcc = false; chat = []; trail = []; at = -1; spots = {}; location.hash = ""; notice = "Your account has been deleted."; });
+  if (b.id === "signOut" || b.id === "lockOut") return act(async () => { await phone.dropAlerts(store.saveAlerts); await store.signOut(); await phone.forget(); chat = []; trail = []; at = -1; spots = {}; location.hash = ""; });
   if (b.id === "unlockBtn") return phone.unlock();
   if (b.id === "aiYes") return act(() => store.aiConsent("chat", true));
   if (b.id === "aiNo") return act(async () => { await store.aiConsent("chat", false); chat = []; });
@@ -422,6 +447,7 @@ async function share() {
   await render(); window.scrollTo(0, 0);
 }
 
+history.scrollRestoration = "manual";
 addEventListener("hashchange", render);
 phone.startLock();
 try { store = await makeStore(CONFIG); $("modeTag").hidden = !store.demo; await render(); phone.onAlertTap(go).catch(() => {}); }
