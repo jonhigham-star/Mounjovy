@@ -53,7 +53,10 @@ exports.handler = async event => {
     const title = parent_id ? null : tidy(input.title).slice(0, 80) || (tidy(body).length > 60 ? tidy(body).slice(0, 59) + "…" : tidy(body));
     // Limit how fast one member can post, to stop spam and runaway costs.
     const since = new Date(Date.now() - 3600e3).toISOString();
-    const recent = await db(`posts?select=id&user_id=eq.${user.id}&created_at=gte.${encodeURIComponent(since)}&limit=21`);
+    const recent = await db(`posts?select=id,body,topic,parent_id,status,created_at&user_id=eq.${user.id}&created_at=gte.${encodeURIComponent(since)}&limit=21`);
+    // A double tap, or a retry on a poor signal, must not post the same words twice.
+    const twin = recent.find(p => p.body === body && p.topic === topic && (p.parent_id ?? null) === parent_id && Date.now() - new Date(p.created_at) < 120e3);
+    if (twin) return json(200, { status: twin.status, id: twin.id });
     if (recent.length > 20) return json(429, { error: "You're posting very quickly. Try again in a little while." });
 
     // The AI only sees a post if its author has agreed. Without that, a person checks it.
